@@ -32,6 +32,15 @@ from api.routers.meeting import router as meeting_router
 from api.routers.brainstorm import router as brainstorm_router
 from api.routers.settings import router as settings_router
 
+# Business modules
+from api.routers.tiktok import router as tiktok_router
+from api.routers.news import router as news_router
+from api.routers.techresearch import router as techresearch_router
+from api.routers.council import router as council_router
+from api.routers.trading import router as trading_router
+from api.routers.revenue import router as revenue_router
+from api.routers.personal import router as personal_router
+
 from api.auth.middleware import AuthMiddleware
 from api.auth.service import ensure_default_admin
 from api.queue.queue import task_queue
@@ -144,6 +153,15 @@ app.include_router(meeting_router)
 app.include_router(brainstorm_router)
 app.include_router(settings_router)
 app.include_router(placeholder_router)
+
+# Business modules
+app.include_router(tiktok_router)
+app.include_router(news_router)
+app.include_router(techresearch_router)
+app.include_router(council_router)
+app.include_router(trading_router)
+app.include_router(revenue_router)
+app.include_router(personal_router)
 
 
 

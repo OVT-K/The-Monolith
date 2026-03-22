@@ -66,17 +66,47 @@
                 <span class="material-symbols-outlined">menu_book</span>
                 <span class="sidebar-label">Conhecimento</span>
             </a>
-            <a href="/module/marketing"
-               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out text-[#e7e5e4]/30 cursor-default">
-                <span class="material-symbols-outlined">campaign</span>
-                <span class="sidebar-label">Marketing</span>
-                <span class="sidebar-label ml-auto text-[8px] uppercase tracking-widest bg-surface-container-highest px-1.5 py-0.5 rounded-full">Em breve</span>
+            <a href="/tiktok"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'tiktok' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">videocam</span>
+                <span class="sidebar-label">TikTok Studio</span>
             </a>
-            <a href="/module/financeiro"
-               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out text-[#e7e5e4]/30 cursor-default">
-                <span class="material-symbols-outlined">payments</span>
-                <span class="sidebar-label">Financeiro</span>
-                <span class="sidebar-label ml-auto text-[8px] uppercase tracking-widest bg-surface-container-highest px-1.5 py-0.5 rounded-full">Em breve</span>
+            <a href="/news"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'news' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">newspaper</span>
+                <span class="sidebar-label">News Intelligence</span>
+            </a>
+            <a href="/techresearch"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'techresearch' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">biotech</span>
+                <span class="sidebar-label">Tech Research</span>
+            </a>
+            <a href="/council"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'council' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">groups</span>
+                <span class="sidebar-label">The Council</span>
+            </a>
+            <a href="/trading"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'trading' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">candlestick_chart</span>
+                <span class="sidebar-label">Trading Intelligence</span>
+            </a>
+            <a href="/revenue"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'revenue' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">monetization_on</span>
+                <span class="sidebar-label">Revenue Intelligence</span>
+            </a>
+            <a href="/personal"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'personal' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">person</span>
+                <span class="sidebar-label">Vida Pessoal</span>
             </a>
 
             <p class="sidebar-label text-[10px] uppercase tracking-[0.2em] text-on-surface-variant/40 font-bold px-4 mb-2 mt-6">Factories</p>

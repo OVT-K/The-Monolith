@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}The Council{% endblock %}
+
+{% block topbar_tabs %}
+<nav class="flex items-center gap-6 font-headline text-sm tracking-tight ml-8">
+    <button onclick="switchTab('organograma')" id="tab-organograma" class="tab-btn text-[#c5fe00] border-b-2 border-[#c5fe00] pb-1">Organograma</button>
+    <button onclick="switchTab('sessoes')" id="tab-sessoes" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Sessões</button>
+    <button onclick="switchTab('decisoes')" id="tab-decisoes" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Decisões</button>
+    <button onclick="switchTab('reviews')" id="tab-reviews" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Reviews</button>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="p-8 space-y-8">
+    <div class="flex items-center justify-between">
+        <div>
+            <h2 class="text-2xl font-bold font-headline tracking-tight">The Council</h2>
+            <p class="text-sm text-on-surface-variant">Governança de agentes, sessões deliberativas e decisões</p>
+        </div>
+        <button class="px-4 py-2 bg-tertiary-fixed text-on-tertiary-fixed text-xs font-bold rounded-lg press-scale hover:opacity-90 flex items-center gap-2">
+            <span class="material-symbols-outlined text-sm">add</span>
+            Nova Sessão
+        </button>
+    </div>
+
+    <!-- Tab: Organograma -->
+    <div id="content-organograma" class="tab-content space-y-6">
+        <div class="bg-surface-container-low p-8 rounded-xl border border-outline-variant/5 min-h-[400px] flex items-center justify-center">
+            <p class="text-on-surface-variant/60 text-sm">Hierarquia de agentes será renderizada aqui (D3.js).</p>
+        </div>
+    </div>
+
+    <!-- Tab: Sessões -->
+    <div id="content-sessoes" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low rounded-xl border border-outline-variant/5 overflow-hidden">
+            <table class="w-full text-sm">
+                <thead><tr class="border-b border-outline-variant/10">
+                    <th class="text-left p-4 text-on-surface-variant text-xs uppercase tracking-widest">Tópico</th>
+                    <th class="text-left p-4 text-on-surface-variant text-xs uppercase tracking-widest">Tipo</th>
+                    <th class="text-left p-4 text-on-surface-variant text-xs uppercase tracking-widest">Status</th>
+                    <th class="text-left p-4 text-on-surface-variant text-xs uppercase tracking-widest">Votos</th>
+                </tr></thead>
+                <tbody>
+                    <tr><td colspan="4" class="p-8 text-center text-on-surface-variant/60">Nenhuma sessão aberta.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Tab: Decisões -->
+    <div id="content-decisoes" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <p class="text-on-surface-variant/60 text-sm">Nenhuma decisão registrada ainda.</p>
+        </div>
+    </div>
+
+    <!-- Tab: Reviews -->
+    <div id="content-reviews" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold">Reviews de Agentes</h3>
+                <button class="px-3 py-1.5 bg-tertiary-fixed text-on-tertiary-fixed text-xs font-bold rounded-lg">Solicitar Review</button>
+            </div>
+            <p class="text-on-surface-variant/60 text-sm">Nenhuma review disponível.</p>
+        </div>
+    </div>
+</div>
+
+<script>
+function switchTab(tab) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('.tab-btn').forEach(el => {
+        el.classList.remove('text-[#c5fe00]', 'border-b-2', 'border-[#c5fe00]');
+        el.classList.add('text-[#e7e5e4]/60');
+    });
+    document.getElementById('content-' + tab).classList.remove('hidden');
+    const btn = document.getElementById('tab-' + tab);
+    btn.classList.add('text-[#c5fe00]', 'border-b-2', 'border-[#c5fe00]');
+    btn.classList.remove('text-[#e7e5e4]/60');
+}
+</script>
+{% endblock %}

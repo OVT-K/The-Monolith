@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Vida Pessoal{% endblock %}
+
+{% block topbar_tabs %}
+<nav class="flex items-center gap-6 font-headline text-sm tracking-tight ml-8">
+    <button onclick="switchTab('hoje')" id="tab-hoje" class="tab-btn text-[#c5fe00] border-b-2 border-[#c5fe00] pb-1">Hoje</button>
+    <button onclick="switchTab('financas')" id="tab-financas" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Finanças</button>
+    <button onclick="switchTab('habitos')" id="tab-habitos" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Hábitos</button>
+    <button onclick="switchTab('saude')" id="tab-saude" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Saúde</button>
+    <button onclick="switchTab('mente')" id="tab-mente" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Mente</button>
+    <button onclick="switchTab('lazer')" id="tab-lazer" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Lazer</button>
+    <button onclick="switchTab('carreira')" id="tab-carreira" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Carreira</button>
+    <button onclick="switchTab('documentos')" id="tab-documentos" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Documentos</button>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="p-8 space-y-8">
+    <div class="flex items-center justify-between">
+        <div>
+            <h2 class="text-2xl font-bold font-headline tracking-tight">Vida Pessoal</h2>
+            <p class="text-sm text-on-surface-variant">Briefing diário, finanças, hábitos, saúde e mais</p>
+        </div>
+    </div>
+
+    <!-- Tab: Hoje -->
+    <div id="content-hoje" class="tab-content space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <h3 class="font-bold mb-4">Briefing do Dia</h3>
+            <p class="text-on-surface-variant/60 text-sm">Execute o DailyBriefingAgent para gerar o briefing matinal.</p>
+        </div>
+        <div class="bg-surface-container-low p-4 rounded-xl border border-outline-variant/5">
+            <p class="text-on-surface-variant/60 text-xs">
+                <strong>AVISO:</strong> Informações de saúde são para fins informativos. Consultar profissional habilitado (CRM/CRN).
+            </p>
+        </div>
+    </div>
+
+    <!-- Tab: Finanças -->
+    <div id="content-financas" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold">Orçamento Mensal</h3>
+                <button class="px-3 py-1.5 bg-tertiary-fixed text-on-tertiary-fixed text-xs font-bold rounded-lg">Registrar Gasto</button>
+            </div>
+            <p class="text-on-surface-variant/60 text-sm">Nenhum gasto registrado este mês.</p>
+        </div>
+    </div>
+
+    <!-- Tab: Hábitos -->
+    <div id="content-habitos" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <h3 class="font-bold mb-4">Check Diário</h3>
+            <p class="text-on-surface-variant/60 text-sm">Nenhum hábito configurado ainda.</p>
+        </div>
+    </div>
+
+    <!-- Tab: Saúde -->
+    <div id="content-saude" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <h3 class="font-bold mb-4">Medicamentos</h3>
+            <p class="text-on-surface-variant/60 text-sm">Nenhum medicamento cadastrado.</p>
+        </div>
+    </div>
+
+    <!-- Tab: Mente -->
+    <div id="content-mente" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <h3 class="font-bold mb-4">Humor Semanal</h3>
+            <p class="text-on-surface-variant/60 text-sm">Nenhum registro de humor esta semana.</p>
+        </div>
+    </div>
+
+    <!-- Tab: Lazer -->
+    <div id="content-lazer" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <h3 class="font-bold mb-4">Watchlist & Leitura</h3>
+            <p class="text-on-surface-variant/60 text-sm">Nenhum item na watchlist.</p>
+        </div>
+    </div>
+
+    <!-- Tab: Carreira -->
+    <div id="content-carreira" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold">Conquistas & Metas</h3>
+                <button class="px-3 py-1.5 bg-tertiary-fixed text-on-tertiary-fixed text-xs font-bold rounded-lg">Registrar Conquista</button>
+            </div>
+            <p class="text-on-surface-variant/60 text-sm">Nenhuma conquista registrada.</p>
+        </div>
+    </div>
+
+    <!-- Tab: Documentos -->
+    <div id="content-documentos" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold">Vencimentos</h3>
+                <button class="px-3 py-1.5 bg-tertiary-fixed text-on-tertiary-fixed text-xs font-bold rounded-lg">Renovar</button>
+            </div>
+            <p class="text-on-surface-variant/60 text-sm">Nenhum documento com vencimento próximo.</p>
+        </div>
+    </div>
+</div>
+
+<script>
+function switchTab(tab) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('.tab-btn').forEach(el => {
+        el.classList.remove('text-[#c5fe00]', 'border-b-2', 'border-[#c5fe00]');
+        el.classList.add('text-[#e7e5e4]/60');
+    });
+    document.getElementById('content-' + tab).classList.remove('hidden');
+    const btn = document.getElementById('tab-' + tab);
+    btn.classList.add('text-[#c5fe00]', 'border-b-2', 'border-[#c5fe00]');
+    btn.classList.remove('text-[#e7e5e4]/60');
+}
+</script>
+{% endblock %}

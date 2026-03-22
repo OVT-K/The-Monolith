@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Trading Intelligence{% endblock %}
+
+{% block topbar_tabs %}
+<nav class="flex items-center gap-6 font-headline text-sm tracking-tight ml-8">
+    <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-btn text-[#c5fe00] border-b-2 border-[#c5fe00] pb-1">Dashboard</button>
+    <button onclick="switchTab('previsoes')" id="tab-previsoes" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Previsões</button>
+    <button onclick="switchTab('carteira')" id="tab-carteira" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Carteira</button>
+    <button onclick="switchTab('macro')" id="tab-macro" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Macro</button>
+    <button onclick="switchTab('alertas')" id="tab-alertas" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Alertas</button>
+    <button onclick="switchTab('accuracy')" id="tab-accuracy" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Accuracy</button>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="p-8 space-y-8">
+    <div class="flex items-center justify-between">
+        <div>
+            <h2 class="text-2xl font-bold font-headline tracking-tight">Trading Intelligence</h2>
+            <p class="text-sm text-on-surface-variant">Mercado, previsões, carteira e análise macro</p>
+        </div>
+    </div>
+
+    <!-- Tab: Dashboard -->
+    <div id="content-dashboard" class="tab-content space-y-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">IBOV</div>
+                <div class="text-2xl font-bold font-headline">—</div>
+            </div>
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">USD/BRL</div>
+                <div class="text-2xl font-bold font-headline">—</div>
+            </div>
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">S&P 500</div>
+                <div class="text-2xl font-bold font-headline">—</div>
+            </div>
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">BTC/USD</div>
+                <div class="text-2xl font-bold font-headline">—</div>
+            </div>
+        </div>
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <p class="text-on-surface-variant/60 text-sm">
+                <strong>AVISO:</strong> Esta análise é para fins informativos e educacionais. NÃO constitui recomendação de investimento.
+            </p>
+        </div>
+    </div>
+
+    <!-- Tab: Previsões -->
+    <div id="content-previsoes" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <p class="text-on-surface-variant/60 text-sm">Nenhuma previsão gerada ainda. Execute o PredictorAgent.</p>
+        </div>
+    </div>
+
+    <!-- Tab: Carteira -->
+    <div id="content-carteira" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <p class="text-on-surface-variant/60 text-sm">Nenhuma posição registrada.</p>
+        </div>
+    </div>
+
+    <!-- Tab: Macro -->
+    <div id="content-macro" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <p class="text-on-surface-variant/60 text-sm">Análise macro não disponível ainda.</p>
+        </div>
+    </div>
+
+    <!-- Tab: Alertas -->
+    <div id="content-alertas" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <p class="text-on-surface-variant/60 text-sm">Nenhum alerta ativo.</p>
+        </div>
+    </div>
+
+    <!-- Tab: Accuracy -->
+    <div id="content-accuracy" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <p class="text-on-surface-variant/60 text-sm">Nenhum dado de accuracy disponível.</p>
+        </div>
+    </div>
+</div>
+
+<script>
+function switchTab(tab) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('.tab-btn').forEach(el => {
+        el.classList.remove('text-[#c5fe00]', 'border-b-2', 'border-[#c5fe00]');
+        el.classList.add('text-[#e7e5e4]/60');
+    });
+    document.getElementById('content-' + tab).classList.remove('hidden');
+    const btn = document.getElementById('tab-' + tab);
+    btn.classList.add('text-[#c5fe00]', 'border-b-2', 'border-[#c5fe00]');
+    btn.classList.remove('text-[#e7e5e4]/60');
+}
+</script>
+{% endblock %}

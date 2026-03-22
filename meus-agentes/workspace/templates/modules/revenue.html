@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Revenue Intelligence{% endblock %}
+
+{% block topbar_tabs %}
+<nav class="flex items-center gap-6 font-headline text-sm tracking-tight ml-8">
+    <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-btn text-[#c5fe00] border-b-2 border-[#c5fe00] pb-1">Dashboard</button>
+    <button onclick="switchTab('modelos')" id="tab-modelos" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Modelos</button>
+    <button onclick="switchTab('agentes')" id="tab-agentes" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Agentes</button>
+    <button onclick="switchTab('workflows')" id="tab-workflows" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Workflows</button>
+    <button onclick="switchTab('compliance')" id="tab-compliance" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Compliance</button>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="p-8 space-y-8">
+    <div class="flex items-center justify-between">
+        <div>
+            <h2 class="text-2xl font-bold font-headline tracking-tight">Revenue Intelligence</h2>
+            <p class="text-sm text-on-surface-variant">Modelos de receita, agentes de monetização e compliance</p>
+        </div>
+    </div>
+
+    <!-- Tab: Dashboard -->
+    <div id="content-dashboard" class="tab-content space-y-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">MRR</div>
+                <div class="text-2xl font-bold font-headline">R$ —</div>
+            </div>
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">Crescimento MoM</div>
+                <div class="text-2xl font-bold font-headline">—%</div>
+            </div>
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">Modelos Ativos</div>
+                <div class="text-2xl font-bold font-headline">0</div>
+            </div>
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">Pipeline</div>
+                <div class="text-2xl font-bold font-headline">0</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab: Modelos -->
+    <div id="content-modelos" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <p class="text-on-surface-variant/60 text-sm">23 modelos de receita documentados. Implemente os workflows para ativá-los.</p>
+        </div>
+    </div>
+
+    <!-- Tab: Agentes -->
+    <div id="content-agentes" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <p class="text-on-surface-variant/60 text-sm">26 agentes de revenue registrados. Acione individualmente.</p>
+        </div>
+    </div>
+
+    <!-- Tab: Workflows -->
+    <div id="content-workflows" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <p class="text-on-surface-variant/60 text-sm">Nenhum workflow de receita executado ainda.</p>
+        </div>
+    </div>
+
+    <!-- Tab: Compliance -->
+    <div id="content-compliance" class="tab-content hidden space-y-6">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+            <p class="text-on-surface-variant/60 text-sm">Checklist de compliance por plataforma. Execute o PolicyChecker.</p>
+        </div>
+    </div>
+</div>
+
+<script>
+function switchTab(tab) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('.tab-btn').forEach(el => {
+        el.classList.remove('text-[#c5fe00]', 'border-b-2', 'border-[#c5fe00]');
+        el.classList.add('text-[#e7e5e4]/60');
+    });
+    document.getElementById('content-' + tab).classList.remove('hidden');
+    const btn = document.getElementById('tab-' + tab);
+    btn.classList.add('text-[#c5fe00]', 'border-b-2', 'border-[#c5fe00]');
+    btn.classList.remove('text-[#e7e5e4]/60');
+}
+</script>
+{% endblock %}
