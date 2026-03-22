@@ -13,73 +13,218 @@
 
 {% block content %}
 <div class="p-8 space-y-8">
+
+    <!-- Header -->
     <div class="flex items-center justify-between">
         <div>
             <h2 class="text-2xl font-bold font-headline tracking-tight">Revenue Intelligence</h2>
-            <p class="text-sm text-on-surface-variant">Modelos de receita, agentes de monetização e compliance</p>
+            <p class="text-sm text-on-surface-variant">Monetizacao, modelos de receita e compliance financeiro</p>
         </div>
+        <button class="px-4 py-2 bg-tertiary-fixed text-on-tertiary-fixed text-xs font-bold rounded-lg press-scale hover:opacity-90 bloom-lime-box flex items-center gap-2">
+            <span class="material-symbols-outlined text-sm">add_chart</span>
+            Novo Modelo
+        </button>
     </div>
 
     <!-- Tab: Dashboard -->
-    <div id="content-dashboard" class="tab-content space-y-6">
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
-                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">MRR</div>
-                <div class="text-2xl font-bold font-headline">R$ —</div>
+    <div id="content-dashboard" class="tab-content space-y-8">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 anim-stagger">
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover-lift anim-fade-in-up">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-4">MRR</div>
+                <div class="flex items-end justify-between">
+                    <div class="text-4xl font-bold font-headline tracking-tighter">--</div>
+                    <div class="text-tertiary-fixed text-xs font-medium">BRL/mes</div>
+                </div>
             </div>
-            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
-                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">Crescimento MoM</div>
-                <div class="text-2xl font-bold font-headline">—%</div>
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover-lift anim-fade-in-up">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-4">ARR projetado</div>
+                <div class="flex items-end justify-between">
+                    <div class="text-4xl font-bold font-headline tracking-tighter">--</div>
+                    <div class="text-primary text-xs font-medium">BRL/ano</div>
+                </div>
             </div>
-            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
-                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">Modelos Ativos</div>
-                <div class="text-2xl font-bold font-headline">0</div>
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover-lift anim-fade-in-up">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-4">Fontes de receita</div>
+                <div class="flex items-end justify-between">
+                    <div class="text-4xl font-bold font-headline tracking-tighter">--</div>
+                    <div class="text-tertiary-fixed text-xs font-medium">Ativas</div>
+                </div>
             </div>
-            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
-                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">Pipeline</div>
-                <div class="text-2xl font-bold font-headline">0</div>
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover-lift anim-fade-in-up">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-4">Margem liquida</div>
+                <div class="flex items-end justify-between">
+                    <div class="text-4xl font-bold font-headline tracking-tighter">--%</div>
+                    <div class="text-on-surface-variant text-xs font-medium">Media</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+                <h3 class="font-headline font-bold text-lg mb-4">Receita por Canal</h3>
+                <div class="h-48 flex items-center justify-center text-on-surface-variant">
+                    <div class="text-center">
+                        <span class="material-symbols-outlined text-4xl mb-2">pie_chart</span>
+                        <p class="text-sm">Configure fontes de receita para visualizar</p>
+                    </div>
+                </div>
+            </div>
+            <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+                <h3 class="font-headline font-bold text-lg mb-4">Evolucao Mensal</h3>
+                <div class="h-48 flex items-center justify-center text-on-surface-variant">
+                    <div class="text-center">
+                        <span class="material-symbols-outlined text-4xl mb-2">trending_up</span>
+                        <p class="text-sm">Grafico de receita mensal</p>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 
     <!-- Tab: Modelos -->
-    <div id="content-modelos" class="tab-content hidden space-y-6">
-        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
-            <p class="text-on-surface-variant/60 text-sm">23 modelos de receita documentados. Implemente os workflows para ativá-los.</p>
+    <div id="content-modelos" class="tab-content hidden space-y-8">
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <div class="flex items-center gap-2 mb-6">
+                <span class="material-symbols-outlined text-tertiary-fixed">schema</span>
+                <h3 class="font-headline font-bold text-lg">Modelos de Monetizacao</h3>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="p-4 bg-surface-container-high rounded-lg border-l-2 border-tertiary-fixed">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="material-symbols-outlined text-tertiary-fixed">subscriptions</span>
+                        <p class="text-sm font-bold">SaaS / Assinatura</p>
+                    </div>
+                    <p class="text-[10px] text-on-surface-variant">Modelos de receita recorrente com planos e tiers</p>
+                    <p class="text-lg font-headline font-bold mt-3">--</p>
+                </div>
+                <div class="p-4 bg-surface-container-high rounded-lg border-l-2 border-primary">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="material-symbols-outlined text-primary">storefront</span>
+                        <p class="text-sm font-bold">Marketplace</p>
+                    </div>
+                    <p class="text-[10px] text-on-surface-variant">Venda de skills, agentes e templates</p>
+                    <p class="text-lg font-headline font-bold mt-3">--</p>
+                </div>
+                <div class="p-4 bg-surface-container-high rounded-lg border-l-2 border-secondary">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="material-symbols-outlined text-secondary">handshake</span>
+                        <p class="text-sm font-bold">Servicos</p>
+                    </div>
+                    <p class="text-[10px] text-on-surface-variant">Consultoria e implementacao personalizada</p>
+                    <p class="text-lg font-headline font-bold mt-3">--</p>
+                </div>
+            </div>
         </div>
     </div>
 
     <!-- Tab: Agentes -->
-    <div id="content-agentes" class="tab-content hidden space-y-6">
-        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
-            <p class="text-on-surface-variant/60 text-sm">26 agentes de revenue registrados. Acione individualmente.</p>
+    <div id="content-agentes" class="tab-content hidden space-y-8">
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-tertiary-fixed">smart_toy</span>
+                    <h3 class="font-headline font-bold text-lg">Agentes de Revenue</h3>
+                </div>
+                <button class="px-4 py-2 bg-tertiary-fixed text-on-tertiary-fixed text-xs font-bold rounded-lg press-scale hover:opacity-90 bloom-lime-box flex items-center gap-2">
+                    <span class="material-symbols-outlined text-sm">add</span>
+                    Criar Agente
+                </button>
+            </div>
+            <p class="text-sm text-on-surface-variant mb-4">Agentes especializados em prospeccao, pricing, upsell e retencao.</p>
+        </div>
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <h3 class="font-headline font-bold text-lg mb-4">Agentes Ativos</h3>
+            <div class="text-center py-8 text-on-surface-variant text-sm">
+                <span class="material-symbols-outlined text-3xl mb-2">group</span>
+                <p>Nenhum agente de revenue configurado</p>
+            </div>
         </div>
     </div>
 
     <!-- Tab: Workflows -->
-    <div id="content-workflows" class="tab-content hidden space-y-6">
-        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
-            <p class="text-on-surface-variant/60 text-sm">Nenhum workflow de receita executado ainda.</p>
+    <div id="content-workflows" class="tab-content hidden space-y-8">
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-tertiary-fixed">account_tree</span>
+                    <h3 class="font-headline font-bold text-lg">Workflows de Revenue</h3>
+                </div>
+                <button class="px-4 py-2 bg-tertiary-fixed text-on-tertiary-fixed text-xs font-bold rounded-lg press-scale hover:opacity-90 bloom-lime-box flex items-center gap-2">
+                    <span class="material-symbols-outlined text-sm">add</span>
+                    Novo Workflow
+                </button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="p-4 bg-surface-container-high rounded-lg">
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="material-symbols-outlined text-primary text-sm">bolt</span>
+                        <p class="text-sm font-bold">Lead Scoring</p>
+                    </div>
+                    <p class="text-[10px] text-on-surface-variant">Qualificacao automatica de leads com IA</p>
+                    <span class="text-[10px] text-on-surface-variant uppercase mt-2 inline-block">Nao configurado</span>
+                </div>
+                <div class="p-4 bg-surface-container-high rounded-lg">
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="material-symbols-outlined text-tertiary-fixed text-sm">autorenew</span>
+                        <p class="text-sm font-bold">Churn Prevention</p>
+                    </div>
+                    <p class="text-[10px] text-on-surface-variant">Deteccao e prevencao proativa de churn</p>
+                    <span class="text-[10px] text-on-surface-variant uppercase mt-2 inline-block">Nao configurado</span>
+                </div>
+            </div>
         </div>
     </div>
 
     <!-- Tab: Compliance -->
-    <div id="content-compliance" class="tab-content hidden space-y-6">
-        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
-            <p class="text-on-surface-variant/60 text-sm">Checklist de compliance por plataforma. Execute o PolicyChecker.</p>
+    <div id="content-compliance" class="tab-content hidden space-y-8">
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <div class="flex items-center gap-2 mb-6">
+                <span class="material-symbols-outlined text-tertiary-fixed">gavel</span>
+                <h3 class="font-headline font-bold text-lg">Compliance Financeiro</h3>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="p-4 bg-surface-container-high rounded-lg text-center">
+                    <span class="material-symbols-outlined text-tertiary-fixed text-2xl mb-2">verified</span>
+                    <p class="text-sm font-bold">Fiscal</p>
+                    <p class="text-[10px] text-on-surface-variant mt-1">NFs, impostos, obrigacoes</p>
+                    <span class="text-[10px] text-on-surface-variant uppercase mt-2 inline-block">Pendente</span>
+                </div>
+                <div class="p-4 bg-surface-container-high rounded-lg text-center">
+                    <span class="material-symbols-outlined text-primary text-2xl mb-2">policy</span>
+                    <p class="text-sm font-bold">LGPD</p>
+                    <p class="text-[10px] text-on-surface-variant mt-1">Privacidade de dados</p>
+                    <span class="text-[10px] text-on-surface-variant uppercase mt-2 inline-block">Pendente</span>
+                </div>
+                <div class="p-4 bg-surface-container-high rounded-lg text-center">
+                    <span class="material-symbols-outlined text-secondary text-2xl mb-2">receipt_long</span>
+                    <p class="text-sm font-bold">Contratos</p>
+                    <p class="text-[10px] text-on-surface-variant mt-1">Gestao de contratos</p>
+                    <span class="text-[10px] text-on-surface-variant uppercase mt-2 inline-block">Pendente</span>
+                </div>
+            </div>
+        </div>
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <h3 class="font-headline font-bold text-lg mb-4">Audit Log</h3>
+            <div class="text-center py-8 text-on-surface-variant text-sm">
+                <span class="material-symbols-outlined text-3xl mb-2">history</span>
+                <p>Nenhum registro de auditoria</p>
+            </div>
         </div>
     </div>
-</div>
 
+</div>
+{% endblock %}
+
+{% block scripts %}
 <script>
-function switchTab(tab) {
-    document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
-    document.querySelectorAll('.tab-btn').forEach(el => {
-        el.classList.remove('text-[#c5fe00]', 'border-b-2', 'border-[#c5fe00]');
-        el.classList.add('text-[#e7e5e4]/60');
+function switchTab(tabId) {
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+    document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.remove('text-[#c5fe00]', 'border-b-2', 'border-[#c5fe00]');
+        b.classList.add('text-[#e7e5e4]/60');
     });
-    document.getElementById('content-' + tab).classList.remove('hidden');
-    const btn = document.getElementById('tab-' + tab);
+    document.getElementById('content-' + tabId).classList.remove('hidden');
+    const btn = document.getElementById('tab-' + tabId);
     btn.classList.add('text-[#c5fe00]', 'border-b-2', 'border-[#c5fe00]');
     btn.classList.remove('text-[#e7e5e4]/60');
 }
