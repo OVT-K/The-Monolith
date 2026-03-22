@@ -1,0 +1,1253 @@
+Agent Workspace Platform
+CODE STANDARDS
+Guia Definitivo de Boas Práticas para o Projeto
+Marco 2026  |  v1.0  |  188 agentes  |  54 tools  |  76 skills  |  9 módulos
+Este documento é a fonte de verdade para criar qualquer componente novo da plataforma. Todo agente, tool, router, scheduler, skill ou módulo criado a partir daqui DEVE seguir estes padrões. Código que não segue é rejeitado no PR review pelo PRReviewer e CTO do Council.
+Como Usar Este Documento
+Antes de criar qualquer componente novo, localize a seção correspondente e siga:
+Criando
+Ler primeiro
+Checklist
+Novo agente
+Seção 2 (Anatomia do Agente) + Seção 1 (Estrutura do Projeto)
+Seção 8: Checklist Novo Agente (30 itens)
+Nova tool
+Seção 3 (Anatomia da Tool)
+Seção 8: Checklist Nova Tool (18 itens)
+Novo módulo completo
+Seções 1-7 completas
+Seção 8: Checklist Novo Módulo (29 itens)
+Nova skill
+Seção 4.2 (Formato de Skills)
+Frontmatter obrigatório + disclaimer se necessário
+Novo router
+Seção 5 (Padrões de Router)
+Auth, schemas Pydantic, SSE com make_event()
+Novo job scheduler
+Seção 6 (Padrões de Scheduler)
+Prefixo de módulo, timezone, max_instances=1
+Novo banco SQLite
+Seção 7 (Padrões de BD)
+Context manager, parametrização, indexes
+Sumário
+1. Estrutura do Projeto
+A estrutura de pastas é parte do padrão — não é sugestão. Todo componente novo entra no lugar certo.
+1.1 Mapa completo de pastas
+agent-workspace-platform/
+├── agent_factory.py          # registro de todos os agentes
+├── agent_os.py               # FastAPI app + lifespan + routers
+├── .env                      # variaveis de ambiente (nunca commitar)
+├── .env.example              # template publico sem valores
+├── pyproject.toml            # dependencias via uv
+│
+├── core/                     # helpers centralizados — NUNCA copiar
+│   ├── __init__.py
+│   ├── models.py             # GROQ_PRIMARY, GEMINI_FALLBACK
+│   ├── skills.py             # load_skill() com cache
+│   └── vault.py              # vault_read, vault_write, vault_append_today
+│
+├── agents/                   # um submodulo por dominio
+│   ├── __init__.py
+│   ├── base/                 # agentes Agno base
+│   ├── tiktok/
+│   ├── news/
+│   ├── tech/
+│   ├── council/
+│   ├── trading/
+│   ├── revenue/
+│   ├── personal/
+│   └── {novo_modulo}/        # novo modulo entra aqui
+│
+├── tools/                    # um submodulo por dominio
+│   ├── shared/               # tools reutilizaveis entre modulos
+│   ├── tiktok/
+│   ├── news/
+│   ├── tech/
+│   ├── council/
+│   ├── trading/
+│   ├── revenue/
+│   ├── personal/
+│   └── {novo_modulo}/
+│
+├── api/
+│   ├── auth/
+│   │   └── middleware.py     # get_current_user() dependency
+│   ├── models/
+│   │   └── user.py           # User model
+│   ├── routers/              # um arquivo por modulo
+│   │   ├── tiktok.py
+│   │   ├── trading.py
+│   │   └── {novo_modulo}.py
+│   ├── services/             # logica de negocio dos routers
+│   │   └── {modulo}_service.py
+│   └── scheduler.py          # TODOS os schedulers aqui
+│
+└── vault/                    # Obsidian vault — dados e skills
+    ├── _config/
+    │   └── skills/           # todas as skills .md
+    ├── tiktok/
+    ├── news/
+    ├── tech/
+    ├── council/
+    ├── trading/
+    ├── revenue/
+    ├── personal/
+    └── {novo_modulo}/
+1.2 Regra de ouro: core/ é sagrado
+Nada em core/ pode ser copiado para outro arquivo. Se você está copiando código de core/, está criando divergência. Importe de lá.
+1.3 Modelos LLM — sempre de core/models.py
+# core/models.py — referencia completa de modelos
+# PRIMARIO — usar em todos os agentes
+GROQ_PRIMARY    = 'llama-3.3-70b-versatile'   # 70B params, velocidade+qualidade
+# FALLBACK — obrigatorio em todos os agentes
+GEMINI_FALLBACK = 'gemini-2.0-flash'           # fallback robusto
+# ESPECIALIZADOS — usar apenas quando o primario nao atende
+GROQ_FAST       = 'llama-3.1-8b-instant'       # tarefas simples, menor custo
+GROQ_LARGE      = 'llama-3.1-70b-versatile'    # alias, equivalente ao primario
+# REGRA: nunca hardcodar strings de modelo nos agentes.
+# Importar sempre de core.models.
+# Quando o Groq deprecar um modelo, atualiza em UM lugar.
+# COMO USAR NO AGENTE:
+from core.models import GROQ_PRIMARY, GEMINI_FALLBACK
+return Agent(
+    model=Groq(id=GROQ_PRIMARY),
+    fallback_model=Gemini(id=GEMINI_FALLBACK),
+    ...
+)
+2. Padrões de Agentes
+2.1 Anatomia completa de um agente
+Todo agente segue exatamente esta estrutura. Os itens em negrito são obrigatórios e não têm exceção.
+A docstring de cada método de tool é o que o LLM lê para decidir QUANDO chamar aquela ferramenta. Docstrings ruins = agente que não sabe quando agir.
+✓ CORRETO
+✗ ERRADO
+# agents/trading/market_data_agent.py         <- snake_case, sufixo _agent.py
+"""
+MarketData Agent — responsabilidade em uma linha.
+Modulo: Trading Intelligence
+Execucao: a cada 15min durante o pregao (9h-18h BRT, seg-sex)
+Output: vault/trading/market/YYYY-MM-DD-HH.md
+"""
+from __future__ import annotations
+import os
+from pathlib import Path
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.trading.market_data_tool import MarketDataTool
+from tools.trading.vault_trading_tool import TradingVaultTool
+from core.skills import load_skill           # helper centralizado
+def create_market_data_agent() -> Agent:
+    """
+    Factory function do MarketDataAgent.
+    Retorna instancia configurada e pronta para uso.
+    """
+    return Agent(
+        name="MarketDataAgent",              # PascalCase + sufixo Agent
+        model=Groq(id=GROQ_MODEL),            # constante, nao hardcoded
+        fallback_model=Gemini(id=GEMINI_MODEL),  # OBRIGATORIO
+        tools=[
+            MarketDataTool(),
+            TradingVaultTool(),
+        ],
+        instructions=(
+            load_skill("market_data_reading")
+            + load_skill("technical_analysis")
+            + MARKET_DATA_INSTRUCTIONS
+        ),
+        markdown=True,                       # SEMPRE True
+        show_tool_calls=False,               # False em producao
+    )
+# ── Constantes do modulo ───────────────────────────────────
+GROQ_MODEL   = "llama-3.3-70b-versatile"
+GEMINI_MODEL = "gemini-2.0-flash"
+MARKET_DATA_INSTRUCTIONS = """
+## Tarefa
+...
+"""
+# ERRADO — 8 problemas identificados:
+def create_marketData_agent():               # camelCase na funcao
+    return Agent(
+        name='market_data',                  # sem sufixo Agent
+        model=Groq(id='llama-3.3-70b-versatile'),  # hardcoded
+        # fallback_model ausente!             # OBRIGATORIO
+        tools=[MarketDataTool()],
+        instructions=_load_skill('market') + '''  # helper local copiado
+        ...
+        ''',
+        # markdown ausente!                  # padrao inconsistente
+    )
+def _load_skill(name):                       # copiado em cada arquivo
+    f = Path('./vault/_config/skills') / f'{name}.md'
+    return f.read_text() if f.exists() else ''  # sem encoding
+2.2 Registro no agent_factory.py
+✓ CORRETO
+✗ ERRADO
+# agent_factory.py
+# ── Imports por modulo (agrupados, comentados) ────────────
+# Trading Intelligence
+from agents.trading.market_data_agent    import create_market_data_agent
+from agents.trading.news_sentiment_agent import create_news_sentiment_agent
+from agents.trading.predictor_agent      import create_predictor_agent
+# ── Registry por modulo (dict separado, depois merge) ─────
+AGENTS_TRADING: dict[str, Callable] = {
+    "market_data":    create_market_data_agent,
+    "news_sentiment": create_news_sentiment_agent,
+    "predictor":      create_predictor_agent,
+}
+# ── Merge final ───────────────────────────────────────────
+AGENTS: dict[str, Callable] = {
+    **AGENTS_BASE,
+    **AGENTS_TIKTOK,
+    **AGENTS_NEWS,
+    **AGENTS_TECH,
+    **AGENTS_COUNCIL,
+    **AGENTS_TRADING,
+    **AGENTS_REVENUE,
+    **AGENTS_PERSONAL,
+}
+def get_agent(name: str) -> Agent:
+    """Retorna instancia de agente pelo nome. Lanca KeyError se nao existir."""
+    if name not in AGENTS:
+        raise KeyError(f'Agente nao encontrado: {name!r}. Disponiveis: {list(AGENTS)}')
+    return AGENTS[name]()
+# ERRADO:
+AGENTS = {}
+AGENTS['MarketData'] = create_market_data_agent    # PascalCase na chave
+AGENTS['newsSentiment'] = create_news_sentiment    # camelCase na chave
+AGENTS = {**AGENTS, **AGENTS_TRADING}              # merge fora do local certo
+# CHAVES DEVEM SER snake_case minusculo:
+# 'market_data' nao 'MarketData' nao 'marketData' nao 'MARKET_DATA'
+2.3 helpers centrais (core/) — nunca copiar
+✓ CORRETO
+✗ ERRADO
+# core/skills.py — helper UNICO para carregar skills
+"""
+Centraliza o carregamento de skills do vault.
+TODOS os agentes importam daqui — nunca copiar esta funcao.
+"""
+from __future__ import annotations
+import os
+import logging
+from pathlib import Path
+from functools import lru_cache
+log = logging.getLogger(__name__)
+_VAULT = Path(os.getenv('VAULT_PATH', './vault'))
+_SKILLS_DIR = _VAULT / '_config' / 'skills'
+@lru_cache(maxsize=128)
+def load_skill(name: str) -> str:
+    """
+    Carrega skill do vault com cache em memoria.
+    Retorna conteudo completo do arquivo .md.
+    Log de aviso se skill nao encontrada (nao falha silenciosamente).
+    """
+    path = _SKILLS_DIR / f'{name}.md'
+    if not path.exists():
+        log.warning(f'[skills] Skill nao encontrada: {name!r} em {path}')
+        return ''
+    try:
+        return path.read_text(encoding='utf-8')
+    except OSError as e:
+        log.error(f'[skills] Erro ao ler {name!r}: {e}')
+        return ''
+# core/models.py — constantes de modelos LLM
+"""Nomes de modelos centralizados. Atualizar aqui reflete em todo o projeto."""
+GROQ_PRIMARY   = 'llama-3.3-70b-versatile'
+GEMINI_FALLBACK = 'gemini-2.0-flash'
+# Modelos especializados (quando o primario nao basta):
+GROQ_FAST    = 'llama-3.1-8b-instant'    # tarefas simples, menor custo
+GROQ_VISION  = 'llama-3.2-90b-vision-preview'  # quando precisa ver imagens
+# core/vault.py — helpers de vault
+from pathlib import Path
+import os
+_VAULT = Path(os.getenv('VAULT_PATH', './vault'))
+def vault_read(path: str, default: str = '') -> str:
+    f = _VAULT / path
+    return f.read_text(encoding='utf-8') if f.exists() else default
+def vault_write(path: str, content: str, overwrite: bool = True) -> str:
+    full = _VAULT / path
+    full.parent.mkdir(parents=True, exist_ok=True)
+    if full.exists() and not overwrite:
+        return f'AVISO: {path} ja existe. Use overwrite=True para sobrescrever.'
+    full.write_text(content, encoding='utf-8')
+    return f'Salvo em vault/{path}'
+def vault_append_today(folder: str, content: str, module: str = '') -> str:
+    from datetime import datetime
+    today = datetime.now().strftime('%Y-%m-%d')
+    time  = datetime.now().strftime('%H:%M')
+    path = _VAULT / folder / f'{today}.md'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    entry = f'\n## {time}\n{content}\n'
+    header = f'# {today}' + (f' — {module}' if module else '') + '\n'
+    existing = path.read_text(encoding='utf-8') if path.exists() else header
+    path.write_text(existing + entry, encoding='utf-8')
+    return f'Adicionado em vault/{folder}/{today}.md'
+# ERRADO — _load_skill copiada em cada agente:
+# agents/trading/market_data_agent.py
+def _load_skill(name):
+    from pathlib import Path
+    f = Path('./vault/_config/skills') / f'{name}.md'  # path hardcoded!
+    return f.read_text() if f.exists() else ''          # sem encoding, sem log
+# agents/news/feed_collector_agent.py
+def _load_skill(name):                                  # copiado de novo!
+    import os
+    vault = Path(os.getenv('VAULT_PATH', './vault'))
+    f = vault / '_config/skills' / f'{name}.md'
+    return f.read_text(encoding='utf-8') if f.exists() else ''
+    # Sem log de aviso — falha silenciosa
+    # Sem cache — le disco a cada chamada
+3. Padrões de Tools
+3.1 Anatomia completa de uma tool
+✓ CORRETO
+✗ ERRADO
+# tools/trading/market_data_tool.py         <- snake_case, sufixo _tool.py
+"""
+MarketDataTool — busca cotacoes via Yahoo Finance (gratis) e Alpha Vantage.
+Sem autenticacao obrigatoria. Alpha Vantage opcional via ALPHA_VANTAGE_KEY.
+"""
+from __future__ import annotations
+import os
+from typing import Any
+import httpx
+from agno.tools import Toolkit
+class MarketDataTool(Toolkit):
+    """
+    Acessa dados de mercado via Yahoo Finance e Alpha Vantage.
+    Docstring da CLASSE eh lida pelo LLM para decidir QUANDO usar esta tool.
+    Deve responder: o que faz, quando usar, limitacoes principais.
+    """
+    def __init__(self) -> None:
+        super().__init__(name="market_data")  # snake_case, unico no projeto
+        self.register(self.get_quote)          # TODOS os metodos registrados
+        self.register(self.get_history)        # no __init__, nesta ordem
+    def get_quote(self, ticker: str) -> str:
+        """
+        Retorna cotacao atual de um ativo financeiro.
+        O LLM le ESTA docstring para decidir quando chamar este metodo.
+        Deve ser descritiva: o que faz, parametros esperados, o que retorna.
+        Args:
+            ticker: codigo no formato Yahoo Finance.
+                    Brasil (B3): adicionar .SA (ex: PETR4.SA, VALE3.SA)
+                    EUA: sem sufixo (ex: AAPL, MSFT)
+                    Cripto: par USD (ex: BTC-USD, ETH-USD)
+                    Indices: prefixo ^ (ex: ^BVSP, ^GSPC)
+        Returns:
+            String com preco, variacao, volume e data. Nunca dict ou None.
+        """
+        try:
+            # ... implementacao ...
+            return f'Ativo: {ticker}\nPreco: ...'
+        except httpx.TimeoutException:
+            return f'ERRO[timeout]: Sem resposta para {ticker} em 10s'
+        except Exception as e:
+            return f'ERRO[{type(e).__name__}]: {e}'
+# ERRADO — 6 problemas:
+class MarketData(Toolkit):                  # sem sufixo Tool
+    def __init__(self):
+        super().__init__(name='MarketData')  # PascalCase no name
+        # register() ausente no __init__!
+    def get_quote(self, ticker):             # sem type hints
+        try:
+            data = fetch(ticker)
+            return data                      # retorna dict! deve ser str
+        except Exception as e:
+            raise                            # nao pode lancar excecao
+            # Tools NUNCA lancam excecao — retornam str com 'ERRO: ...'
+    # get_quote nunca foi registrada com self.register()
+    # LLM nao pode chamar o metodo
+3.2 Contrato de retorno — sempre str
+Tools que retornam dict, list ou None quebram silenciosamente o agente. O LLM não consegue processar tipos não-string. Sempre str.
+✓ CORRETO
+✗ ERRADO
+# REGRA: tools SEMPRE retornam str. Nunca None, dict, list ou excecao.
+# Sucesso — dados em string legivel:
+return f'Ativo: {ticker}\nPreco: {price:.2f}\nVariacao: {change:+.2f}%'
+# Erro — prefixo padrao ERRO[tipo]:
+return f'ERRO[timeout]: Requisicao para {url} excedeu 10s'
+return f'ERRO[not_found]: Arquivo nao encontrado: {path}'
+return f'ERRO[http_404]: {url} retornou 404'
+return f'ERRO[parse]: JSON invalido na resposta de {source}'
+return f'ERRO[auth]: ALPHA_VANTAGE_KEY invalida ou ausente'
+# Resultado vazio (nao eh erro, dados simplesmente nao existem):
+return 'Sem dados disponiveis para o periodo solicitado'
+return 'Nenhum resultado encontrado para a busca'
+# PADRAO httpx com timeout obrigatorio:
+with httpx.Client(timeout=10.0) as client:
+    resp = client.get(url, params=params)
+    resp.raise_for_status()     # lanca excecao que o try/except captura
+# ERRADO:
+return None                         # quebra o LLM
+return {'price': 42.0}             # LLM nao consegue processar dict
+return []                           # LLM nao consegue processar list
+raise ValueError('API error')      # excecao mata o agente
+# Sem timeout — pode pendurar para sempre:
+resp = httpx.get(url)              # ERRADO: sem timeout
+resp = httpx.get(url, timeout=None)# ERRADO: timeout desabilitado
+3.3 Colisão de toolkit names — verificar antes
+O parâmetro name= do super().__init__() deve ser único em todo o projeto. Antes de criar uma nova tool, consultar a lista abaixo:
+name=
+Classe
+Módulo
+'market_data'
+MarketDataTool
+Trading
+'technical_analysis'
+TechnicalAnalysisTool
+Trading
+'trading_vault'
+TradingVaultTool
+Trading
+'portfolio'
+PortfolioTool
+Trading
+'council_vault'
+CouncilVaultTool
+Council
+'deliberation'
+DeliberationTool
+Council
+'decision'
+DecisionTool
+Council
+'agent_monitor'
+AgentMonitorTool
+Council
+'performance_review'
+PerformanceReviewTool
+Council
+'council_notify'
+CouncilNotifyTool
+Council
+'code_review'
+CodeReviewTool
+Council
+'personal_vault'
+PersonalVaultTool
+Personal
+'expense_db'
+ExpenseDBTool
+Personal
+'habit_db'
+HabitDBTool
+Personal
+'weather'
+WeatherTool
+Personal
+'personal_calendar'
+PersonalCalendarTool
+Personal
+'market_research'
+MarketResearchTool
+Revenue
+'revenue_vault'
+RevenueVaultTool
+Revenue
+'revenue_db'
+RevenueDBTool
+Revenue
+'generic_vault'
+GenericVaultTool
+Shared
+'sqlite_search'
+SQLiteSearchTool
+Shared
+Ao criar nova tool: escolher um name= que não está nesta lista. Adicionar aqui após criação.
+4. Padrões do Vault e Skills
+4.1 Padrões de arquivo no vault
+✓ CORRETO
+✗ ERRADO
+# FRONTMATTER YAML OBRIGATORIO em todos os arquivos do vault:
+---
+modulo: trading
+tipo: market_snapshot
+ticker: PETR4.SA
+data: 2026-03-21
+hora: 14:00
+agente: MarketDataAgent
+versao: 1
+---
+# Conteudo markdown a partir daqui
+## Snapshot PETR4.SA — 2026-03-21 14:00
+...
+# NOMENCLATURA DE ARQUIVOS — padroes por tipo:
+# Snapshots diarios:         YYYY-MM-DD.md
+# Snapshots com hora:        YYYY-MM-DD-HH.md  (hora inteira, zero-padded)
+# Snapshots com hora+min:    YYYY-MM-DD-HHMM.md
+# Por entidade + data:       {entity}-YYYY-MM-DD.md
+# Configs permanentes:       {nome-com-hifens}.md  (sem data)
+# IDs compostos:             {categoria}-YYYYMMDD-HHmm-{slug}.md
+# ESCRITA CORRETA (com encoding e mkdir):
+from pathlib import Path
+def write_safe(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding='utf-8')
+def read_safe(path: Path, default: str = '') -> str:
+    if not path.exists():
+        return default
+    return path.read_text(encoding='utf-8')
+# ERRADO:
+# Arquivo sem frontmatter — busca semantica cega:
+## Snapshot PETR4.SA
+Preco: 39.42...
+# Nomes inconsistentes:
+20260321.md          # sem hifens
+2026-3-21.md         # sem zero-padding
+2026-03-21_14h.md    # underscore e sufixo livre
+snapshot_PETR4.md    # sem data
+# Escrita sem encoding — corrompe acentos:
+path.write_text(content)            # ERRADO: encoding ausente
+open(path, 'w').write(content)      # ERRADO: sem encoding, sem close
+# Sem mkdir — lanca FileNotFoundError:
+Path('vault/trading/market/2026.md').write_text(content, encoding='utf-8')
+4.2 Formato de skills (.md)
+✓ CORRETO
+✗ ERRADO
+# vault/_config/skills/market_data_reading.md
+---
+skill: market_data_reading
+versao: 1.0
+modulo: trading
+agentes_que_usam: [MarketDataAgent, PredictorAgent]
+requer_disclaimer: false
+---
+# Leitura e Interpretacao de Dados de Mercado
+## Para que serve esta skill
+Uma frase clara sobre o que o agente aprende ao carregar esta skill.
+## Conceitos fundamentais
+...
+## Como aplicar (formato acionavel, nao teorico)
+...
+## Red flags e quando parar
+...
+# SKILLS DE SAUDE — disclaimer obrigatorio:
+# requer_disclaimer: true
+# E adicionar ao final do arquivo:
+## AVISO OBRIGATORIO
+Esta skill e para fins informativos.
+NAO constitui prescricao medica ou nutricional.
+Sempre consultar profissional habilitado (CRM/CRN).
+# SKILLS FINANCEIRAS — disclaimer obrigatorio:
+## AVISO OBRIGATORIO
+Esta analise e para fins informativos e educacionais.
+NAO constitui recomendacao de investimento.
+Resultados passados nao garantem resultados futuros.
+Consultar profissional certificado (CFP/CFA) antes de investir.
+# SKILLS JURIDICAS — disclaimer obrigatorio:
+## AVISO OBRIGATORIO
+Esta analise e para identificacao inicial de riscos.
+NAO constitui assessoria juridica.
+Consultar advogado qualificado (OAB) para decisoes com impacto legal.
+# ERRADO — skill sem frontmatter:
+# Leitura de Dados de Mercado
+RSI acima de 70 = sobrecomprado...
+# ERRADO — skill financeira sem disclaimer:
+# Metodologia de Previsao
+Use RSI + MACD para identificar entrada...
+# Disclaimer ausente! PolicyChecker vai reprovar.
+4.3 Disclaimers obrigatórios por tipo de conteúdo
+Conteúdo de SAÚDE, FINANCEIRO e JURÍDICO sempre exige disclaimer. O PolicyChecker rejeita outputs sem disclaimer. Não é opcional.
+Tipo
+Disclaimer obrigatório
+Onde colocar
+Saúde / Nutricional
+Não constitui prescrição médica. Consultar médico/nutricionista (CRM/CRN).
+Skill + instructions do agente
+Financeiro / Investimentos
+Não constitui recomendação de investimento. Resultados passados não garantem futuros. Consultar CFP/CFA.
+Skill + instructions + todo output do Predictor
+Jurídico / Contratual
+Não constitui assessoria jurídica. Consultar advogado (OAB).
+Skill + instructions do agente
+Publicidade / Marketing
+Declarar relação de afiliado. Urgência e prova social devem ser reais.
+Copy de anúncios e posts
+5. Padrões de Router FastAPI
+✓ CORRETO
+✗ ERRADO
+# api/routers/trading.py
+from __future__ import annotations
+from typing import Any
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from api.auth.middleware import get_current_user
+from api.models.user import User
+from api.services.trading_service import TradingService
+router = APIRouter(
+    prefix='/trading',
+    tags=['trading'],
+    responses={401: {'description': 'Nao autorizado'}},
+)
+service = TradingService()
+# ── Schemas de request/response ───────────────────────────
+class PredictRequest(BaseModel):
+    ticker:  str   = Field(..., example='PETR4.SA')
+    horizon: str   = Field('5d', pattern='^(1d|5d|20d)$')
+class TaskResponse(BaseModel):
+    task_id: str
+    status:  str = 'queued'
+# ── Endpoints ─────────────────────────────────────────────
+@router.get('/quote/{ticker}', summary='Cotacao atual')
+async def get_quote(
+    ticker: str,
+    user: User = Depends(get_current_user),  # auth SEMPRE
+) -> dict[str, Any]:
+    """Retorna cotacao atual de um ativo pelo ticker Yahoo Finance."""
+    result = await service.get_quote(ticker)
+    if not result:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, 'Ativo nao encontrado')
+    return result
+@router.post('/predict', response_model=TaskResponse)
+async def predict(
+    body: PredictRequest,
+    user: User = Depends(get_current_user),
+) -> TaskResponse:
+    task_id = await service.run_prediction(user.id, body.ticker, body.horizon)
+    return TaskResponse(task_id=task_id)
+@router.get('/events/live', summary='SSE — atualizacoes em tempo real')
+async def live_events(user: User = Depends(get_current_user)) -> StreamingResponse:
+    """
+    Server-Sent Events. Eventos emitidos:
+    - quote_updated: {ticker, price, change_pct}
+    - alert_triggered: {level, message, ticker}
+    - prediction_ready: {ticker, direction, probability}
+    """
+    import asyncio, json
+    async def stream():
+        async for event in service.watch_events(user.id):
+            yield f'event: {event["type"]}\ndata: {json.dumps(event)}\n\n'
+            await asyncio.sleep(0)
+    return StreamingResponse(stream(), media_type='text/event-stream')
+# ERRADO — 5 problemas:
+router = APIRouter(prefix='/trading')   # sem tags, sem responses
+@router.get('/quote/{ticker}')
+async def get_quote(ticker: str):       # auth ausente!
+    result = await service.get_quote(ticker)
+    return result                        # pode retornar None
+@router.post('/predict')
+async def predict(payload: dict):       # sem schema Pydantic
+    task_id = await service.run(payload)
+    return {'id': task_id}              # 'id' vs 'task_id' — inconsistente
+async def stream():                     # event type ausente no SSE
+    yield f'data: {json.dumps(event)}\n\n'
+5.1 Schema de eventos SSE
+✓ CORRETO
+✗ ERRADO
+# Todo evento SSE tem o mesmo schema base:
+import json
+from datetime import datetime
+def make_event(event_type: str, data: dict) -> str:
+    """
+    Formata evento SSE com tipo e timestamp.
+    event_type: snake_case, unico por modulo.
+    Formato: event: {type}\ndata: {json}\n\n
+    """
+    payload = {
+        'type':       event_type,
+        'ts':         datetime.now().isoformat(),
+        'module':     'trading',       # modulo de origem
+        **data,
+    }
+    return f'event: {event_type}\ndata: {json.dumps(payload)}\n\n'
+# Exemplos de eventos padronizados por modulo:
+# Trading:
+make_event('quote_updated',     {'ticker': 'PETR4.SA', 'price': 39.42, 'change_pct': 0.84})
+make_event('alert_triggered',   {'level': 1, 'message': '...', 'ticker': 'WEGE3.SA'})
+make_event('prediction_ready',  {'ticker': 'VALE3.SA', 'direction': 'ALTA', 'prob': 0.65})
+# Council:
+make_event('session_opened',    {'session_id': '...', 'topic': '...', 'type': 'URGENTE'})
+make_event('decision_recorded', {'decision_id': '...', 'category': 'naming'})
+make_event('agent_status_changed', {'agent': 'CompetitorSpy', 'status': 'error'})
+# Personal:
+make_event('habit_reminder',    {'habit_name': 'Meditar 10min', 'streak': 14})
+make_event('budget_alert',      {'category': 'alimentacao', 'pct': 80})
+# ERRADO:
+yield f'data: {json.dumps(event)}\n\n'    # sem event: type
+# Frontend nao consegue distinguir tipos de evento
+yield f'data: {event}\n\n'               # event nao eh string JSON
+# Evento sem schema padrao:
+{'ticker': 'PETR4', 'p': 39.42}           # chaves abreviadas
+{'ticker': 'PETR4', 'preco': 39.42}        # pt-BR misturado com en
+# Usar sempre en-US nas chaves de JSON: price nao preco
+6. Padrões de Agendamento (APScheduler)
+✓ CORRETO
+✗ ERRADO
+# api/scheduler.py — registrar TODOS os schedulers aqui
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron    import CronTrigger
+import logging
+from agent_factory import get_agent
+log = logging.getLogger(__name__)
+async def _run_agent(name: str, prompt: str) -> None:
+    """Wrapper para executar agente com tratamento de erro e log."""
+    try:
+        log.info(f'[scheduler] iniciando {name}')
+        agent = get_agent(name)
+        await agent.arun(prompt)
+        log.info(f'[scheduler] {name} concluido')
+    except Exception:
+        log.exception(f'[scheduler] ERRO em {name}')
+def register_trading_schedules(scheduler: AsyncIOScheduler) -> None:
+    # Prefixo do modulo no job_id para evitar colisao
+    # Formato: {modulo}__{agente}  (dois underscores)
+    scheduler.add_job(
+        _run_agent,
+        CronTrigger(minute='*/15', hour='9-17', day_of_week='mon-fri',
+                    timezone='America/Sao_Paulo'),
+        args=['market_data', 'Coletar dados do mercado'],
+        id='trading__market_data',              # {modulo}__{agente}
+        name='MarketData — coleta a cada 15min',
+        max_instances=1,                        # nao rodar em paralelo
+        replace_existing=True,
+        misfire_grace_time=60,                  # tolera 60s de atraso
+    )
+# ERRADO — 4 problemas:
+scheduler.schedule_job(
+    job_id='market_data',                   # sem prefixo de modulo
+    cron='*/15 9-17 * * 1-5',              # string em vez de CronTrigger
+    func=lambda: get_agent('market_data').run('Coletar dados'),
+    # lambda! sem try/except — falha silenciosa
+    # max_instances ausente — pode rodar em paralelo
+    # timezone ausente — horario incorreto
+)
+6.1 Tabela de job IDs existentes
+Consultar antes de adicionar novo job. Usar sempre o prefixo {módulo}__ (dois underscores).
+# Formato: {modulo}__{agente}
+# TikTok Studio
+tiktok__trend_scout           # seg-sex 07:00
+tiktok__competitor_spy        # seg/qua/sex 08:00
+tiktok__learning_loop         # domingo 22:00
+# News Intelligence
+news__feed_collector          # a cada 30min (06-22h)
+news__alert_agent             # a cada 5min
+news__digest_morning          # 07:00 diario
+news__digest_evening          # 20:00 diario
+news__analytics               # domingo 23:00
+# Tech Research
+tech__github_scout            # segunda 08:00
+tech__tech_radar              # quarta 10:00
+# Trading Intelligence
+trading__market_data          # */15 09-17 seg-sex
+trading__risk_guardian        # */5 09-18 seg-sex
+trading__news_sentiment       # */30 06-22
+trading__predictor            # 0 09-17 seg-sex
+trading__daily_report         # 18:30 seg-sex
+trading__macro_weekly         # segunda 07:00
+trading__fundamental_weekly   # segunda 08:00
+# Vida Pessoal
+personal__daily_briefing      # 06:30 diario
+personal__water_reminder      # */2h 08-20
+personal__evening_review      # 21:00 seg-sex
+personal__weekly_review       # domingo 18:00
+personal__life_wheel          # dia 1 de cada mes 09:00
+personal__subscription_audit  # dia 1 jan/abr/jul/out 10:00
+7. Padrões de Banco de Dados (SQLite)
+✓ CORRETO
+✗ ERRADO
+# PADRAO de Tool com SQLite
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+class ExpenseDBTool(Toolkit):
+    def __init__(self) -> None:
+        super().__init__(name='expense_db')
+        # Caminho via variavel de ambiente com fallback seguro:
+        vault = Path(os.getenv('VAULT_PATH', './vault'))
+        self.db_path = vault / 'personal/financas/expenses.db'
+        self._init_db()
+        self.register(self.add_expense)
+        self.register(self.get_monthly_summary)
+    @contextmanager
+    def _get_conn(self):
+        """Context manager para conexao SQLite com commit/rollback automatico."""
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row   # acesso por nome de coluna
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+    def _init_db(self) -> None:
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        with self._get_conn() as conn:
+            conn.executescript('''
+                CREATE TABLE IF NOT EXISTS expenses (
+                    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                    date         TEXT    NOT NULL,
+                    amount       REAL    NOT NULL CHECK (amount > 0),
+                    category     TEXT    NOT NULL,
+                    description  TEXT    DEFAULT '',
+                    payment_method TEXT  DEFAULT '',
+                    created_at   TEXT    DEFAULT (datetime('now'))
+                );
+                CREATE INDEX IF NOT EXISTS idx_expenses_date
+                    ON expenses (date);
+                CREATE INDEX IF NOT EXISTS idx_expenses_category
+                    ON expenses (category);
+            ''')
+    def add_expense(self, amount: float, category: str,
+                     description: str = '', payment_method: str = '') -> str:
+        """Registra um gasto. amount deve ser positivo em R$."""
+        if amount <= 0:
+            return 'ERRO[validation]: amount deve ser maior que zero'
+        try:
+            with self._get_conn() as conn:
+                conn.execute(
+                    'INSERT INTO expenses (date,amount,category,description,payment_method)'
+                    ' VALUES (date("now"),?,?,?,?)',
+                    (amount, category.lower(), description, payment_method),
+                )
+            return f'Gasto registrado: R${amount:.2f} em {category}'
+        except Exception as e:
+            return f'ERRO[db]: {e}'
+# ERRADO — 4 problemas:
+def add_expense(self, amount, category):      # sem type hints
+    conn = sqlite3.connect(self.db_path)       # sem context manager
+    conn.execute(                              # sem transaction
+        f'INSERT INTO expenses VALUES ({amount}, "{category}")'
+        # SQL INJECTION! nunca f-string em SQL
+    )
+    conn.commit()
+    # conn.close() esquecido! vazamento de conexao
+    return 'ok'                               # sem detalhes no retorno
+7.1 Bancos SQLite existentes no projeto
+# Banco principal da plataforma:
+workspace.db          # tasks, agentes, workflows — Alembic gerencia
+                       # variavel: DB_FILE=./workspace.db
+# Bancos por modulo (gerenciados pelas Tools):
+vault/personal/financas/expenses.db  # ExpenseDBTool
+vault/personal/rotina/habits.db      # HabitDBTool
+vault/revenue/revenue.db             # RevenueDBTool
+vault/trading/trading.db             # TradingDBTool (se criada)
+# REGRA: cada Tool gerencia APENAS seu banco.
+# Uma Tool nao acessa o banco de outra Tool.
+# Para consultar workspace.db: usar SQLiteSearchTool (somente SELECT).
+8. Convenções de Nomenclatura
+Esta é a seção mais consultada. Marque aqui. Toda inconsistência de nome gera confusão no agent_factory.py e nos imports.
+✓ CORRETO
+✗ ERRADO
+# ARQUIVOS PYTHON
+agents/trading/market_data_agent.py   # snake_case, sufixo _agent
+tools/trading/market_data_tool.py     # snake_case, sufixo _tool
+api/routers/trading.py                # snake_case, nome do modulo
+api/services/trading_service.py       # snake_case, sufixo _service
+core/skills.py                        # snake_case
+# CLASSES PYTHON
+class MarketDataAgent                 # PascalCase, sufixo Agent
+class MarketDataTool(Toolkit)         # PascalCase, sufixo Tool
+class TradingService                  # PascalCase, sufixo Service
+class PredictRequest(BaseModel)       # PascalCase, sufixo Request
+class TaskResponse(BaseModel)         # PascalCase, sufixo Response
+# FUNCOES E METODOS
+def create_market_data_agent()        # snake_case, prefixo create_
+def get_quote(ticker: str) -> str     # snake_case
+def _init_db() -> None                # _ prefixo = privado
+def _get_conn()                       # _ prefixo = privado
+# CONSTANTES
+GROQ_MODEL   = 'llama-3.3-70b-versatile'  # SCREAMING_SNAKE
+GEMINI_MODEL = 'gemini-2.0-flash'
+AGENTS_TRADING: dict[str, Callable] = {}
+# AGENT FACTORY KEYS (dict AGENTS)
+'market_data'      # snake_case minusculo — sem sufixo
+'news_sentiment'
+'daily_briefing'
+# TOOLKIT NAMES (super().__init__(name=...))
+'market_data'      # snake_case — deve ser unico no projeto
+'expense_db'
+'personal_vault'
+# VAULT PATHS
+vault/trading/market/2026-03-21-14.md   # pastas snake_case, arquivos com data
+vault/_config/skills/market_data_reading.md  # snake_case
+vault/trading/config/watchlist.md            # sem data em configs
+# ENVIRONMENT VARIABLES
+VAULT_PATH=./vault              # SCREAMING_SNAKE
+GROQ_API_KEY=
+TIKTOK_ACCESS_TOKEN=
+PERSONAL_CITY=Sao Paulo
+# SCHEDULER JOB IDs
+'trading__market_data'          # {modulo}__{agente} (dois underscores)
+'news__feed_collector'
+'personal__daily_briefing'
+# API ENDPOINTS
+GET  /trading/quote/{ticker}    # kebab-case, recursos em plural quando lista
+POST /trading/predict
+GET  /trading/events/live
+GET  /council/agents/status
+# ERRADO — exemplos de cada tipo:
+marketDataAgent.py              # camelCase no arquivo
+Market_Data_Tool.py             # title_case no arquivo
+class marketData(Toolkit)       # minusculo na classe
+class Market_Data_Tool          # underscore na classe
+def CreateMarketDataAgent()     # PascalCase na funcao
+def create_MarketData_agent()   # misto
+AGENTS['MarketData']            # PascalCase na chave do dict
+AGENTS['marketdata']            # sem underscore
+super().__init__(name='MarketData')   # PascalCase no toolkit name
+'trading_market_data'           # apenas um underscore no job ID
+                                # (ambiguo: trading_market vs trading?)
+9. Checklists de Criação
+Usar antes de fazer o primeiro commit. O PR Review (PRReviewer Agent + CTO do Council) vai verificar cada item.
+9.1 Checklist: Novo Agente (30 itens)
+# Antes de escrever o primeiro if:
+[ ] 1. Nome definido no formato NomeCoisaAgent (PascalCase + sufixo)
+[ ] 2. Arquivo em agents/{modulo}/{nome_snake}_agent.py
+[ ] 3. Responsabilidade documentada no docstring da funcao factory
+[ ] 4. Skills identificadas (existentes ou novas a criar)
+# Ao escrever o codigo:
+[ ] 5. Importa de core.models: GROQ_PRIMARY, GEMINI_FALLBACK
+[ ] 6. Importa de core.skills: load_skill
+[ ] 7. fallback_model=Gemini(id=GEMINI_FALLBACK) presente
+[ ] 8. markdown=True presente
+[ ] 9. show_tool_calls=False em producao
+[ ] 10. instructions = load_skill() + load_skill() + CONSTANTE_INSTRUCTIONS
+[ ] 11. CONSTANTE_INSTRUCTIONS definida fora da funcao factory
+# Tools necessarias:
+[ ] 12. Tools importadas do modulo correto
+[ ] 13. Todas as tools tem docstrings em todos os metodos
+[ ] 14. Todos os metodos registrados no __init__ da tool
+[ ] 15. Todos os metodos retornam str (nunca dict/list/None)
+[ ] 16. Todos os erros retornam 'ERRO[tipo]: mensagem'
+[ ] 17. httpx com timeout=10.0 em todas as chamadas HTTP
+# Vault:
+[ ] 18. Paths construidos com Path() e os.getenv('VAULT_PATH')
+[ ] 19. Toda escrita com encoding='utf-8'
+[ ] 20. Toda pasta criada com mkdir(parents=True, exist_ok=True)
+[ ] 21. Output do agente documentado nas instructions (onde salva)
+# Registro e deploy:
+[ ] 22. Adicionado ao AGENTS_{MODULO} dict com chave snake_case
+[ ] 23. Merge no AGENTS final em agent_factory.py
+[ ] 24. Endpoint de teste no router do modulo
+[ ] 25. Agendamento registrado em register_{modulo}_schedules() se automatico
+# Se precisar de banco SQLite:
+[ ] 26. Usa context manager _get_conn() com commit/rollback automatico
+[ ] 27. _init_db() cria tabelas e indexes no __init__
+[ ] 28. Usa parametrizacao (?) em TODAS as queries
+[ ] 29. Nunca f-string em SQL
+# Se for modulo de saude, financeiro ou juridico:
+[ ] 30. Disclaimer obrigatorio na skill E nas instructions do agente
+[ ] 31. PolicyChecker executa antes de qualquer output publico
+9.2 Checklist: Nova Tool (18 itens)
+# Antes de escrever:
+[ ] 1. Verificar se a tool ja existe em tools/shared/ ou em outro modulo
+[ ] 2. Nome no formato NomeCoisaTool (PascalCase + sufixo Tool)
+[ ] 3. Arquivo em tools/{modulo}/{nome_snake}_tool.py
+# Ao escrever:
+[ ] 4. Herda de Toolkit
+[ ] 5. super().__init__(name='nome_snake_unico')
+[ ] 6. Verificar que name='...' nao colide com nenhuma tool existente
+[ ] 7. Todos os metodos publicos registrados com self.register() no __init__
+[ ] 8. Classe tem docstring descritiva (lida pelo LLM para decidir QUANDO usar)
+[ ] 9. Cada metodo publico tem docstring com Args e Returns
+[ ] 10. Cada metodo tem type hints completos
+[ ] 11. Cada metodo retorna str em TODOS os caminhos
+[ ] 12. Metodos privados (_nome) nao sao registrados
+# Tratamento de erros:
+[ ] 13. Try/except em todo codigo que pode falhar (HTTP, arquivo, SQL)
+[ ] 14. Retornar 'ERRO[tipo]: mensagem' em vez de raise
+[ ] 15. httpx com timeout=10.0 em chamadas externas
+# SQLite (se aplicavel):
+[ ] 16. _get_conn() como context manager
+[ ] 17. Parametrizacao em todas as queries
+[ ] 18. Indexes para colunas usadas em WHERE
+9.3 Checklist: Novo Módulo Completo (29 itens)
+# Estrutura de pastas (criar todas antes de qualquer codigo):
+[ ] 1.  mkdir -p agents/{modulo}/
+[ ] 2.  touch agents/{modulo}/__init__.py
+[ ] 3.  mkdir -p tools/{modulo}/
+[ ] 4.  touch tools/{modulo}/__init__.py
+[ ] 5.  mkdir -p api/routers/ api/services/  (se nao existirem)
+[ ] 6.  Criar todas as subpastas do vault do modulo
+# Skills (antes dos agentes):
+[ ] 7.  Mapear quais skills o modulo precisa
+[ ] 8.  Verificar quais ja existem em vault/_config/skills/
+[ ] 9.  Criar skills faltantes com frontmatter completo
+[ ] 10. Skills de saude/financeiro/juridico: disclaimer obrigatorio
+# Agentes:
+[ ] 11. Criar cada agente seguindo o Checklist Novo Agente
+[ ] 12. Criar AGENTS_{MODULO} dict em agents/{modulo}/__init__.py
+# Tools:
+[ ] 13. Criar cada tool seguindo o Checklist Nova Tool
+[ ] 14. Verificar colisao de toolkit names com tools existentes
+# Backend:
+[ ] 15. Router em api/routers/{modulo}.py
+[ ] 16. Service em api/services/{modulo}_service.py
+[ ] 17. Pydantic schemas para todos os endpoints
+[ ] 18. Auth em todos os endpoints
+[ ] 19. SSE endpoint com make_event() se necessario
+# Scheduler (se houver jobs automaticos):
+[ ] 20. register_{modulo}_schedules() em api/scheduler.py
+[ ] 21. Job IDs com prefixo {modulo}__
+[ ] 22. Timezone='America/Sao_Paulo' em todos os CronTriggers
+[ ] 23. max_instances=1 em todos os jobs
+# Registro na plataforma:
+[ ] 24. Merge em AGENTS dict em agent_factory.py
+[ ] 25. include_router em agent_os.py
+[ ] 26. register_{modulo}_schedules() chamado no lifespan
+# Documentacao:
+[ ] 27. vault/trading/config/ com arquivos de config iniciais
+[ ] 28. Atualizar MASTER-INDEX com o novo modulo
+[ ] 29. Documentar variaveis de ambiente novas no .env.example
+10. Auditoria de Pontos de Fricção
+Esta seção documenta os 74 problemas identificados no projeto que geraram estas regras. Cada regra deste documento resolve ao menos um item abaixo.
+AGENT FACTORY
+1
+Factory function naming: create_{snake}_agent() vs create_{snake}Agent() — inconsistente entre modulos
+2
+AGENTS dict key naming: 'market_data' vs 'MarketData' vs 'marketdata' — sem padrao definido
+3
+Fallback model: alguns agentes nao tem fallback_model definido
+4
+show_tool_calls: alguns True, alguns ausente — comportamento inconsistente no chat
+5
+markdown=True: ausente em alguns agentes — output sem formatacao
+6
+Agent name string: 'MarketDataAgent' vs 'MarketData' vs 'market_data_agent' — 3 formatos diferentes
+7
+_load_skill helper: copiado em cada agente individualmente — DRY violation
+8
+instructions concatenation: skill + string vs somente string vs somente skill
+9
+Model id strings: 'llama-3.3-70b-versatile' vs 'llama3-70b' — pode quebrar se Groq deprecar
+10
+Gemini id: 'gemini-2.0-flash' vs 'gemini-1.5-flash' — inconsistente entre modulos
+TOOL ARCHITECTURE
+1
+Toolkit subclass: super().__init__(name='tool_name') — name pode colidir entre ferramentas
+2
+Method docstrings: algumas tools tem docstrings detalhadas, outras nao tem — LLM nao sabe quando usar
+3
+Error return format: 'ERRO: ...' vs 'Error: ...' vs raising exception — 3 formatos diferentes
+4
+Path construction: str(vault / path) vs vault / path — mistura str e Path
+5
+Encoding: alguns usam encoding='utf-8', outros omitem — pode quebrar em Windows
+6
+SQLite connection: alguns fecham com conn.close(), outros usam context manager — vazamento de conexao
+7
+Register pattern: self.register() no __init__ vs fora — ordem importa para o LLM
+8
+Type hints: ausentes em varios metodos de tools — dificulta autocomplete e review
+9
+Return type: sempre str (obrigatorio pelo Agno) vs dict/list — alguns retornam dict e quebram
+10
+Timeout em httpx: alguns sem timeout definido — pode pendurar indefinidamente
+VAULT STRUCTURE
+1
+Frontmatter YAML: alguns arquivos tem, outros nao — busca semantica inconsistente
+2
+Date format em nomes de arquivo: YYYY-MM-DD vs YYYYMMDD vs YYYY-MM-DD-HH — 3 formatos
+3
+Encoding ao salvar: alguns write_text sem encoding — pode corromper chars especiais
+4
+Folder creation: mkdir(parents=True, exist_ok=True) nem sempre chamado antes de write
+5
+Path separators: hardcoded '/' em algumas tools vs Path() — quebra no Windows
+6
+Arquivo de config padrao: nao ha fallback quando config nao existe — agent trava
+7
+INDEX.md: criado por alguns modulos, ignorado por outros — navegacao inconsistente
+8
+Overwrites: alguns tools sobrescrevem sem aviso, outros bloqueiam — comportamento surpresa
+9
+Markdown vs JSON para dados estruturados: mistura sem criterio — dificulta parsing
+ROUTER FASTAPI
+1
+Prefix pattern: /trading vs /council vs /personal — correto, mas sem documentacao de convencao
+2
+Auth dependency: get_current_user ausente em alguns endpoints — falha de seguranca
+3
+Error responses: nao ha padrao de HTTPException com schemas — frontend nao sabe o que esperar
+4
+Payload validation: alguns usam payload: dict (sem validacao), outros usam Pydantic — inconsistente
+5
+SSE format: data: {json}\n\n correto, mas event type ausente em alguns — frontend nao distingue
+6
+Task ID response: {'task_id': uuid} vs {'id': uuid} vs {'task': uuid} — 3 formatos
+7
+Pagination: ausente em todos os endpoints de listagem — vai quebrar com volume
+8
+Response schemas: sem TypedDict ou Pydantic — frontend tem que adivinhar a estrutura
+SCHEDULER
+1
+Job ID naming: 'trading_market_data' vs 'marketdata' vs 'market-data' — colisao possivel
+2
+Cron syntax: '*/15 9-17 * * 1-5' correto mas sem validacao — erro silencioso se errar
+3
+get_agent() helper: chamado nas lambdas mas nao definido explicitamente em todos os schedulers
+4
+Error handling no job: nenhum try/except nas lambdas do scheduler — falha silenciosa
+5
+Timezone: nao explicitado em todos os schedulers — pode executar no horario errado
+6
+Overlap: max_instances nao definido — mesmo job pode rodar em paralelo
+SKILLS
+1
+Frontmatter obrigatorio: skill, versao, contexto — alguns tem, outros nao
+2
+Aviso legal: saude e financeiro precisam de disclaimer — inconsistente entre modulos
+3
+Comprimento: de 15 linhas a 80 linhas — sem guideline de tamanho ideal
+4
+_load_skill: falha silenciosa quando skill nao existe (retorna '') — agent nao sabe o que perdeu
+5
+Encoding do skill file: lido sem try/except — quebra se arquivo corrompido
+6
+Atualizacao: versao no frontmatter mas sem mecanismo de notificar agentes sobre updates
+DATABASE
+1
+Schema evolution: nao ha padrao de migration para SQLite custom (expenses.db, habits.db, revenue.db)
+2
+Connection string: os.getenv('DB_FILE', './workspace.db') vs path hardcoded em alguns — inconsistente
+3
+Transactions: INSERT sem transaction explicita em varias tools — pode corromper dados
+4
+UNIQUE constraints: ausentes em alguns logs — pode duplicar entradas
+5
+Indexes: nenhuma tool cria indexes — vai degradar com volume
+6
+Backup: nenhum mecanismo de backup antes de operacoes destrutivas
+SECURITY
+1
+SQL: todos usam parametrizacao (?) — correto, mas sem review formal
+2
+Secrets em logs: show_tool_calls=True pode logar tool args com dados sensiveis
+3
+Vault permissions: nenhum check de permissao — qualquer agente pode ler qualquer arquivo do vault
+4
+API keys: os.getenv sem default — falha obscura se variavel nao configurada
+5
+CodeRunnerTool: sandbox com comandos permitidos mas sem timeout por execucao
+6
+Dados pessoais: PersonalVaultTool promete nao enviar para APIs externas mas nao ha enforcement
+NAMING CONVENTIONS
+1
+Arquivos Python: market_data_agent.py vs marketDataAgent.py — deve ser snake_case
+2
+Classes: MarketDataAgent correto (PascalCase) mas MarketData vs MarketDataAgent — inconsistente
+3
+Funcoes: create_market_data_agent correto mas create_marketData vs createMarketData vistos
+4
+Constants: AGENTS_TRADING correto mas AGENTS_trading e agents_trading vistos
+5
+Vault paths: todos lowercase com hifens (market-data.md) vs snake_case vs camelCase
+6
+Environment variables: ALPHA_VANTAGE_KEY correto (SCREAMING_SNAKE) mas variações vistas
+7
+Job IDs no scheduler: 'trading_market_data' correto mas colisao de namespace possivel
+INTEGRATION PATTERNS
+1
+SSE events: nenhum schema de evento padrao — frontend nao sabe quais campos esperar
+2
+Agent chaining: como um agente chama outro? Nao documentado — cada modulo inventa um jeito
+3
+The Council notifications: CouncilNotifyTool usado de forma diferente em cada modulo
+4
+LanceDB indexing: quais conteudos sao indexados? Sem padrao — busca semantica incompleta
+5
+MCP integration: como integrar MCPs com agents? Falta padrao documentado
+6
+Webhook patterns: como outros sistemas chamam a plataforma? Sem padrao
+11. Templates Prontos para Copiar
+11.1 Template: Agente mínimo compliant
+# agents/{modulo}/{nome_snake}_agent.py
+"""
+{NomeAgente} — {responsabilidade em uma linha}.
+Módulo: {Nome do Módulo}
+Execução: {frequência ou "sob demanda"}
+Output: vault/{modulo}/{pasta}/{padrão_arquivo}
+"""
+from __future__ import annotations
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from core.models import GROQ_PRIMARY, GEMINI_FALLBACK
+from core.skills import load_skill
+from tools.{modulo}.{nome_tool}_tool import {NomeTool}
+def create_{nome_snake}_agent() -> Agent:
+    """Factory function do {NomeAgente}."""
+    return Agent(
+        name="{NomeAgente}",
+        model=Groq(id=GROQ_PRIMARY),
+        fallback_model=Gemini(id=GEMINI_FALLBACK),
+        tools=[{NomeTool}()],
+        instructions=(
+            load_skill("{skill_1}")
+            + load_skill("{skill_2}")
+            + _INSTRUCTIONS
+        ),
+        markdown=True,
+        show_tool_calls=False,
+    )
+_INSTRUCTIONS = """
+## Tarefa
+{Descrever a responsabilidade principal do agente}
+## Processo
+1. {passo 1}
+2. {passo 2}
+## Output
+vault/{modulo}/{pasta}/{padrão_arquivo}
+"""
+11.2 Template: Tool mínima compliant
+# tools/{modulo}/{nome_snake}_tool.py
+"""
+{NomeTool} — {o que faz, quando usar, limitações}.
+"""
+from __future__ import annotations
+import os
+from pathlib import Path
+import httpx
+from agno.tools import Toolkit
+class {NomeTool}(Toolkit):
+    """
+    {O que esta tool faz}.
+    Usar quando: {situações em que o agente deve chamar esta tool}.
+    Não usar quando: {situações em que NÃO usar}.
+    """
+    def __init__(self) -> None:
+        super().__init__(name="{nome_snake_unico}")
+        self.register(self.metodo_principal)
+        self.register(self.metodo_secundario)
+    def metodo_principal(self, param: str) -> str:
+        """
+        {O que faz}.
+        Args:
+            param: {descrição detalhada}.
+        Returns:
+            {Descrição do que retorna em caso de sucesso}.
+        """
+        try:
+            # implementação
+            return f"Resultado: {param}"
+        except httpx.TimeoutException:
+            return f"ERRO[timeout]: Sem resposta em 10s para {param}"
+        except Exception as e:
+            return f"ERRO[{type(e).__name__}]: {e}"
+11.3 Template: Router mínimo compliant
+# api/routers/{modulo}.py
+from __future__ import annotations
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+from api.auth.middleware import get_current_user
+from api.models.user import User
+from api.services.{modulo}_service import {Modulo}Service
+router = APIRouter(
+    prefix='/{modulo}',
+    tags=['{modulo}'],
+    responses={401: {'description': 'Não autorizado'}},
+)
+service = {Modulo}Service()
+class {Entidade}Request(BaseModel):
+    campo: str
+class {Entidade}Response(BaseModel):
+    task_id: str
+    status: str = 'queued'
+@router.get('/health')
+async def health(user: User = Depends(get_current_user)) -> dict:
+    """Health check do módulo."""
+    return {"status": "ok", "module": "{modulo}"}
+Agent Workspace Platform — CODE STANDARDS — v1.0 — Marco 2026
+74 pontos de fricção auditados · 15 seções · 3 checklists · templates prontos
+Código que não segue estes padrões é rejeitado no PR Review.
