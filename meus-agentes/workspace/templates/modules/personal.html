@@ -1,0 +1,398 @@
+{% extends "base.html" %}
+{% block title %}Vida Pessoal{% endblock %}
+
+{% block topbar_tabs %}
+<nav class="flex items-center gap-6 font-headline text-sm tracking-tight ml-8">
+    <button onclick="switchTab('hoje')" id="tab-hoje" class="tab-btn text-[#c5fe00] border-b-2 border-[#c5fe00] pb-1">Hoje</button>
+    <button onclick="switchTab('financas')" id="tab-financas" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Financas</button>
+    <button onclick="switchTab('habitos')" id="tab-habitos" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Habitos</button>
+    <button onclick="switchTab('saude')" id="tab-saude" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Saude</button>
+    <button onclick="switchTab('mente')" id="tab-mente" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Mente</button>
+    <button onclick="switchTab('lazer')" id="tab-lazer" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Lazer</button>
+    <button onclick="switchTab('carreira')" id="tab-carreira" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Carreira</button>
+    <button onclick="switchTab('documentos')" id="tab-documentos" class="tab-btn text-[#e7e5e4]/60 hover:text-[#c5fe00] transition-colors">Documentos</button>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="p-8 space-y-8">
+
+    <!-- Header -->
+    <div class="flex items-center justify-between">
+        <div>
+            <h2 class="text-2xl font-bold font-headline tracking-tight">Vida Pessoal</h2>
+            <p class="text-sm text-on-surface-variant">Organizacao pessoal, habitos, saude, financas e bem-estar</p>
+        </div>
+        <button class="px-4 py-2 bg-tertiary-fixed text-on-tertiary-fixed text-xs font-bold rounded-lg press-scale hover:opacity-90 bloom-lime-box flex items-center gap-2">
+            <span class="material-symbols-outlined text-sm">edit_note</span>
+            Diario Rapido
+        </button>
+    </div>
+
+    <!-- Tab: Hoje -->
+    <div id="content-hoje" class="tab-content space-y-8">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 anim-stagger">
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover-lift anim-fade-in-up">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-4">Tarefas do dia</div>
+                <div class="flex items-end justify-between">
+                    <div class="text-4xl font-bold font-headline tracking-tighter">--</div>
+                    <div class="text-tertiary-fixed text-xs font-medium flex items-center gap-1">
+                        <span class="material-symbols-outlined text-sm">task_alt</span> Pendentes
+                    </div>
+                </div>
+            </div>
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover-lift anim-fade-in-up">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-4">Habitos completados</div>
+                <div class="flex items-end justify-between">
+                    <div class="text-4xl font-bold font-headline tracking-tighter">--</div>
+                    <div class="text-primary text-xs font-medium">Hoje</div>
+                </div>
+            </div>
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover-lift anim-fade-in-up">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-4">Humor</div>
+                <div class="flex items-end justify-between">
+                    <div class="text-4xl font-bold font-headline tracking-tighter">--</div>
+                    <div class="text-tertiary-fixed text-xs font-medium">Score</div>
+                </div>
+            </div>
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover-lift anim-fade-in-up">
+                <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-4">Energia</div>
+                <div class="flex items-end justify-between">
+                    <div class="text-4xl font-bold font-headline tracking-tighter">--</div>
+                    <div class="text-on-surface-variant text-xs font-medium">Nivel</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+                <h3 class="font-headline font-bold text-lg mb-4">Agenda de Hoje</h3>
+                <div class="space-y-3">
+                    <div class="p-4 bg-surface-container-high rounded-lg flex items-center gap-4">
+                        <span class="material-symbols-outlined text-on-surface-variant">event</span>
+                        <div class="flex-1">
+                            <p class="text-sm text-on-surface-variant">Nenhum compromisso para hoje</p>
+                            <p class="text-[10px] text-on-surface-variant/60 mt-1">Conecte seu calendario</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+                <h3 class="font-headline font-bold text-lg mb-4">Notas Rapidas</h3>
+                <div class="flex items-center justify-center py-8 text-on-surface-variant">
+                    <div class="text-center">
+                        <span class="material-symbols-outlined text-3xl mb-2">sticky_note_2</span>
+                        <p class="text-sm">Adicione notas rapidas ao longo do dia</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab: Financas -->
+    <div id="content-financas" class="tab-content hidden space-y-8">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="bg-surface-container-low p-6 rounded-xl border-l-2 border-tertiary-fixed">
+                <p class="text-on-surface-variant text-xs font-label uppercase tracking-widest mb-2">Saldo total</p>
+                <div class="flex items-baseline gap-2">
+                    <span class="text-3xl font-headline font-bold">--</span>
+                    <span class="text-tertiary-fixed text-xs">BRL</span>
+                </div>
+            </div>
+            <div class="bg-surface-container-low p-6 rounded-xl border-l-2 border-primary">
+                <p class="text-on-surface-variant text-xs font-label uppercase tracking-widest mb-2">Gastos do mes</p>
+                <div class="flex items-baseline gap-2">
+                    <span class="text-3xl font-headline font-bold">--</span>
+                    <span class="text-primary text-xs">BRL</span>
+                </div>
+            </div>
+            <div class="bg-surface-container-low p-6 rounded-xl border-l-2 border-secondary">
+                <p class="text-on-surface-variant text-xs font-label uppercase tracking-widest mb-2">Economia</p>
+                <div class="flex items-baseline gap-2">
+                    <span class="text-3xl font-headline font-bold">--%</span>
+                    <span class="text-secondary text-xs">taxa</span>
+                </div>
+            </div>
+        </div>
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <h3 class="font-headline font-bold text-lg mb-4">Gastos por Categoria</h3>
+            <div class="h-48 flex items-center justify-center text-on-surface-variant">
+                <div class="text-center">
+                    <span class="material-symbols-outlined text-4xl mb-2">account_balance_wallet</span>
+                    <p class="text-sm">Conecte suas contas bancarias para rastrear gastos</p>
+                </div>
+            </div>
+        </div>
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <h3 class="font-headline font-bold text-lg mb-4">Metas Financeiras</h3>
+            <div class="text-center py-8 text-on-surface-variant text-sm">
+                <span class="material-symbols-outlined text-3xl mb-2">savings</span>
+                <p>Nenhuma meta financeira definida</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab: Habitos -->
+    <div id="content-habitos" class="tab-content hidden space-y-8">
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-tertiary-fixed">repeat</span>
+                    <h3 class="font-headline font-bold text-lg">Tracker de Habitos</h3>
+                </div>
+                <button class="px-4 py-2 bg-tertiary-fixed text-on-tertiary-fixed text-xs font-bold rounded-lg press-scale hover:opacity-90 bloom-lime-box flex items-center gap-2">
+                    <span class="material-symbols-outlined text-sm">add</span>
+                    Novo Habito
+                </button>
+            </div>
+            <div class="text-center py-8 text-on-surface-variant text-sm">
+                <span class="material-symbols-outlined text-3xl mb-2">checklist</span>
+                <p>Nenhum habito cadastrado ainda</p>
+            </div>
+        </div>
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <h3 class="font-headline font-bold text-lg mb-4">Streaks</h3>
+            <div class="text-center py-8 text-on-surface-variant text-sm">
+                <span class="material-symbols-outlined text-3xl mb-2">local_fire_department</span>
+                <p>Complete habitos para iniciar seus streaks</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab: Saude -->
+    <div id="content-saude" class="tab-content hidden space-y-8">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+                <div class="flex items-center gap-2 mb-3">
+                    <span class="material-symbols-outlined text-tertiary-fixed">directions_run</span>
+                    <p class="text-[10px] uppercase tracking-widest text-on-surface-variant">Passos</p>
+                </div>
+                <p class="text-2xl font-headline font-bold">--</p>
+                <p class="text-[10px] text-on-surface-variant">Meta: 10.000</p>
+            </div>
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+                <div class="flex items-center gap-2 mb-3">
+                    <span class="material-symbols-outlined text-primary">bedtime</span>
+                    <p class="text-[10px] uppercase tracking-widest text-on-surface-variant">Sono</p>
+                </div>
+                <p class="text-2xl font-headline font-bold">--h</p>
+                <p class="text-[10px] text-on-surface-variant">Meta: 8h</p>
+            </div>
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+                <div class="flex items-center gap-2 mb-3">
+                    <span class="material-symbols-outlined text-secondary">water_drop</span>
+                    <p class="text-[10px] uppercase tracking-widest text-on-surface-variant">Agua</p>
+                </div>
+                <p class="text-2xl font-headline font-bold">--L</p>
+                <p class="text-[10px] text-on-surface-variant">Meta: 3L</p>
+            </div>
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
+                <div class="flex items-center gap-2 mb-3">
+                    <span class="material-symbols-outlined text-error">fitness_center</span>
+                    <p class="text-[10px] uppercase tracking-widest text-on-surface-variant">Treino</p>
+                </div>
+                <p class="text-2xl font-headline font-bold">--</p>
+                <p class="text-[10px] text-on-surface-variant">Dias esta semana</p>
+            </div>
+        </div>
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <h3 class="font-headline font-bold text-lg mb-4">Historico de Saude</h3>
+            <div class="text-center py-8 text-on-surface-variant text-sm">
+                <span class="material-symbols-outlined text-3xl mb-2">monitor_heart</span>
+                <p>Conecte seus wearables ou registre manualmente</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab: Mente -->
+    <div id="content-mente" class="tab-content hidden space-y-8">
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <div class="flex items-center gap-2 mb-6">
+                <span class="material-symbols-outlined text-tertiary-fixed">self_improvement</span>
+                <h3 class="font-headline font-bold text-lg">Saude Mental & Mindfulness</h3>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="p-4 bg-surface-container-high rounded-lg text-center">
+                    <span class="material-symbols-outlined text-tertiary-fixed text-2xl mb-2">spa</span>
+                    <p class="text-sm font-bold">Meditacao</p>
+                    <p class="text-[10px] text-on-surface-variant mt-1">-- min hoje</p>
+                </div>
+                <div class="p-4 bg-surface-container-high rounded-lg text-center">
+                    <span class="material-symbols-outlined text-primary text-2xl mb-2">mood</span>
+                    <p class="text-sm font-bold">Humor</p>
+                    <p class="text-[10px] text-on-surface-variant mt-1">Nao registrado</p>
+                </div>
+                <div class="p-4 bg-surface-container-high rounded-lg text-center">
+                    <span class="material-symbols-outlined text-secondary text-2xl mb-2">psychology</span>
+                    <p class="text-sm font-bold">Journaling</p>
+                    <p class="text-[10px] text-on-surface-variant mt-1">-- entradas</p>
+                </div>
+            </div>
+        </div>
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <h3 class="font-headline font-bold text-lg mb-4">Diario de Gratidao</h3>
+            <div class="text-center py-8 text-on-surface-variant text-sm">
+                <span class="material-symbols-outlined text-3xl mb-2">favorite</span>
+                <p>Registre suas gratidoes diarias aqui</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab: Lazer -->
+    <div id="content-lazer" class="tab-content hidden space-y-8">
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <div class="flex items-center gap-2 mb-6">
+                <span class="material-symbols-outlined text-tertiary-fixed">sports_esports</span>
+                <h3 class="font-headline font-bold text-lg">Tempo de Lazer</h3>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <div class="p-4 bg-surface-container-high rounded-lg text-center">
+                    <span class="material-symbols-outlined text-tertiary-fixed text-2xl mb-2">menu_book</span>
+                    <p class="text-sm font-bold">Leitura</p>
+                    <p class="text-[10px] text-on-surface-variant mt-1">-- livros este ano</p>
+                </div>
+                <div class="p-4 bg-surface-container-high rounded-lg text-center">
+                    <span class="material-symbols-outlined text-primary text-2xl mb-2">movie</span>
+                    <p class="text-sm font-bold">Filmes/Series</p>
+                    <p class="text-[10px] text-on-surface-variant mt-1">-- assistidos</p>
+                </div>
+                <div class="p-4 bg-surface-container-high rounded-lg text-center">
+                    <span class="material-symbols-outlined text-secondary text-2xl mb-2">flight</span>
+                    <p class="text-sm font-bold">Viagens</p>
+                    <p class="text-[10px] text-on-surface-variant mt-1">-- planejadas</p>
+                </div>
+                <div class="p-4 bg-surface-container-high rounded-lg text-center">
+                    <span class="material-symbols-outlined text-error text-2xl mb-2">music_note</span>
+                    <p class="text-sm font-bold">Hobbies</p>
+                    <p class="text-[10px] text-on-surface-variant mt-1">-- atividades</p>
+                </div>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+                <h3 class="font-headline font-bold text-lg mb-4">Lista de Leitura</h3>
+                <div class="text-center py-8 text-on-surface-variant text-sm">
+                    <span class="material-symbols-outlined text-3xl mb-2">library_books</span>
+                    <p>Adicione livros a sua lista</p>
+                </div>
+            </div>
+            <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+                <h3 class="font-headline font-bold text-lg mb-4">Watchlist</h3>
+                <div class="text-center py-8 text-on-surface-variant text-sm">
+                    <span class="material-symbols-outlined text-3xl mb-2">playlist_add</span>
+                    <p>Adicione filmes e series</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab: Carreira -->
+    <div id="content-carreira" class="tab-content hidden space-y-8">
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <div class="flex items-center gap-2 mb-6">
+                <span class="material-symbols-outlined text-tertiary-fixed">work</span>
+                <h3 class="font-headline font-bold text-lg">Desenvolvimento de Carreira</h3>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="p-4 bg-surface-container-high rounded-lg border-l-2 border-tertiary-fixed">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="material-symbols-outlined text-tertiary-fixed">school</span>
+                        <p class="text-sm font-bold">Aprendizado</p>
+                    </div>
+                    <p class="text-[10px] text-on-surface-variant">Cursos, certificacoes e skills</p>
+                    <p class="text-lg font-headline font-bold mt-3">-- cursos</p>
+                </div>
+                <div class="p-4 bg-surface-container-high rounded-lg border-l-2 border-primary">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="material-symbols-outlined text-primary">target</span>
+                        <p class="text-sm font-bold">Metas</p>
+                    </div>
+                    <p class="text-[10px] text-on-surface-variant">Objetivos profissionais</p>
+                    <p class="text-lg font-headline font-bold mt-3">-- metas</p>
+                </div>
+                <div class="p-4 bg-surface-container-high rounded-lg border-l-2 border-secondary">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="material-symbols-outlined text-secondary">diversity_3</span>
+                        <p class="text-sm font-bold">Network</p>
+                    </div>
+                    <p class="text-[10px] text-on-surface-variant">Conexoes e mentorias</p>
+                    <p class="text-lg font-headline font-bold mt-3">-- contatos</p>
+                </div>
+            </div>
+        </div>
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <h3 class="font-headline font-bold text-lg mb-4">Roadmap de Carreira</h3>
+            <div class="text-center py-8 text-on-surface-variant text-sm">
+                <span class="material-symbols-outlined text-3xl mb-2">route</span>
+                <p>Defina seu roadmap de desenvolvimento profissional</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab: Documentos -->
+    <div id="content-documentos" class="tab-content hidden space-y-8">
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-tertiary-fixed">folder_open</span>
+                    <h3 class="font-headline font-bold text-lg">Documentos Pessoais</h3>
+                </div>
+                <button class="px-4 py-2 bg-tertiary-fixed text-on-tertiary-fixed text-xs font-bold rounded-lg press-scale hover:opacity-90 bloom-lime-box flex items-center gap-2">
+                    <span class="material-symbols-outlined text-sm">upload_file</span>
+                    Upload
+                </button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="p-4 bg-surface-container-high rounded-lg">
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="material-symbols-outlined text-primary text-sm">badge</span>
+                        <p class="text-sm font-bold">Identidade</p>
+                    </div>
+                    <p class="text-[10px] text-on-surface-variant">RG, CPF, passaporte</p>
+                    <span class="text-[10px] text-on-surface-variant uppercase mt-2 inline-block">0 documentos</span>
+                </div>
+                <div class="p-4 bg-surface-container-high rounded-lg">
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="material-symbols-outlined text-tertiary-fixed text-sm">home</span>
+                        <p class="text-sm font-bold">Residencia</p>
+                    </div>
+                    <p class="text-[10px] text-on-surface-variant">Contratos, comprovantes</p>
+                    <span class="text-[10px] text-on-surface-variant uppercase mt-2 inline-block">0 documentos</span>
+                </div>
+                <div class="p-4 bg-surface-container-high rounded-lg">
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="material-symbols-outlined text-secondary text-sm">medical_information</span>
+                        <p class="text-sm font-bold">Saude</p>
+                    </div>
+                    <p class="text-[10px] text-on-surface-variant">Exames, receitas, plano</p>
+                    <span class="text-[10px] text-on-surface-variant uppercase mt-2 inline-block">0 documentos</span>
+                </div>
+            </div>
+        </div>
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <h3 class="font-headline font-bold text-lg mb-4">Todos os Documentos</h3>
+            <div class="text-center py-8 text-on-surface-variant text-sm">
+                <span class="material-symbols-outlined text-3xl mb-2">inventory_2</span>
+                <p>Nenhum documento armazenado</p>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function switchTab(tabId) {
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+    document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.remove('text-[#c5fe00]', 'border-b-2', 'border-[#c5fe00]');
+        b.classList.add('text-[#e7e5e4]/60');
+    });
+    document.getElementById('content-' + tabId).classList.remove('hidden');
+    const btn = document.getElementById('tab-' + tabId);
+    btn.classList.add('text-[#c5fe00]', 'border-b-2', 'border-[#c5fe00]');
+    btn.classList.remove('text-[#e7e5e4]/60');
+}
+</script>
+{% endblock %}
