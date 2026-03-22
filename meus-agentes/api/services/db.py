@@ -19,6 +19,7 @@ async def get_workspace_db() -> aiosqlite.Connection:
 
 async def init_workspace_db() -> None:
     """Create all required tables if they do not yet exist."""
+    await init_postgres_db()
     db = await get_workspace_db()
     try:
         await db.executescript("""
@@ -200,3 +201,88 @@ async def init_workspace_db() -> None:
     finally:
         await db.close()
 
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
+from sqlalchemy.orm import declarative_base, relationship
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, Float
+from datetime import datetime, timezone
+import json
+
+DATABASE_URL = getattr(settings, "DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/postgres")
+
+engine = create_async_engine(DATABASE_URL, echo=False)
+AsyncSessionLocal = async_sessionmaker(
+    bind=engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+)
+
+Base = declarative_base()
+
+class User(Base):
+    __tablename__ = "users_sqla"
+    id = Column(String, primary_key=True)
+    username = Column(String, unique=True, nullable=False)
+    email = Column(String, unique=True)
+    hashed_password = Column(String, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+class AgentConfig(Base):
+    __tablename__ = "agent_configs"
+    id = Column(String, primary_key=True)
+    name = Column(String, nullable=False)
+    system_prompt = Column(Text, default="")
+    llm_model = Column(String, default="gpt-4")
+    temperature = Column(Float, default=0.7)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+class Workflow(Base):
+    __tablename__ = "workflows_sqla"
+    id = Column(String, primary_key=True)
+    name = Column(String, nullable=False)
+    description = Column(Text, default="")
+    user_id = Column(String, ForeignKey("users_sqla.id"))
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    nodes = relationship("WorkflowNode", back_populates="workflow", cascade="all, delete-orphan")
+    edges = relationship("WorkflowEdge", back_populates="workflow", cascade="all, delete-orphan")
+    logs = relationship("ExecutionLog", back_populates="workflow", cascade="all, delete-orphan")
+
+class WorkflowNode(Base):
+    __tablename__ = "workflow_nodes"
+    id = Column(String, primary_key=True)
+    workflow_id = Column(String, ForeignKey("workflows_sqla.id"), nullable=False)
+    agent_id = Column(String, nullable=True) # ID of AgentConfig or basic agent name
+    position_x = Column(Float, default=0.0)
+    position_y = Column(Float, default=0.0)
+    node_type = Column(String, nullable=False) # trigger, agent, output
+
+    workflow = relationship("Workflow", back_populates="nodes")
+
+class WorkflowEdge(Base):
+    __tablename__ = "workflow_edges"
+    id = Column(String, primary_key=True)
+    workflow_id = Column(String, ForeignKey("workflows_sqla.id"), nullable=False)
+    source_node_id = Column(String, ForeignKey("workflow_nodes.id"), nullable=False)
+    target_node_id = Column(String, ForeignKey("workflow_nodes.id"), nullable=False)
+
+    workflow = relationship("Workflow", back_populates="edges")
+
+class ExecutionLog(Base):
+    __tablename__ = "execution_logs"
+    id = Column(String, primary_key=True)
+    workflow_id = Column(String, ForeignKey("workflows_sqla.id"), nullable=False)
+    status = Column(String, default="pending") # pending, running, success, failed
+    logs_json = Column(Text, default="[]")
+    started_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
+
+    workflow = relationship("Workflow", back_populates="logs")
+
+async def get_db():
+    async with AsyncSessionLocal() as session:
+        yield session
+
+async def init_postgres_db():
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
