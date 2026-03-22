@@ -1,0 +1,1441 @@
+Agent Workspace Platform
+The Council
+Documento Tecnico Completo -- 7 Agentes C-Level, 6 Tools, 4 Skills, Organograma em Tempo Real
+
+Marco 2026  |  7 membros do conselho  |  6 tools  |  4 skills  |  protocolo de deliberacao completo
+Pre-requisito: plataforma completa com todos os modulos ativos.
+
+
+Sumario
+
+
+1. Visao Geral -- The Council
+The Council e o meta-sistema de governanca da plataforma. Sao os agentes que governam todos os outros -- tomam decisoes estrategicas, aprovam nomes de projetos, validam stacks, revisam performance operacional e garantem que posts e conteudos estao de acordo com os padroes. Nenhuma decisao critica ocorre sem passar pelo conselho.
+
+1.1 Os 7 membros do conselho
+
+1.2 O que o conselho decide
+
+1.3 Protocolo de convocacao
+O CouncilModerator NAO tem voto proprio -- ele facilita o processo, convoca os membros certos e consolida o resultado. Toda decisao pertence ao membro com autoridade sobre aquela area.
+
+1.4 Tipos de sessao e prazos
+
+
+2. Organograma -- Hierarquia Completa
+O organograma abaixo mostra a hierarquia completa da plataforma: o conselho no topo, cada membro gerenciando seu grupo de agentes. O modulo da plataforma tem um visualizador interativo em tempo real (GET /council/orgchart) com status de cada agente atualizado via SSE.
+
+2.1 Hierarquia por membro do conselho
+
+2.2 Como o organograma funciona em tempo real
+GET /council/orgchart retorna JSON com hierarquia + status de cada agente
+Status calculado em tempo real consultando workspace.db (tasks recentes)
+Cada no do organograma mostra: nome, status (OK/OCUPADO/ERRO), ultima atividade
+SSE GET /council/events/live emite atualizacoes quando agentes mudam de status
+O frontend renderiza o organograma com D3.js + atualizacao automatica via SSE
+
+
+3. Codigo dos Agentes
+Todos em agents/council/. Criar pasta com __init__.py vazio.
+
+3.1 CEO Agent
+# agents/council/ceo_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.council.deliberation_tool import DeliberationTool
+from tools.council.decision_tool import DecisionTool
+from tools.council.vault_council_tool import CouncilVaultTool
+from tools.council.notification_tool import CouncilNotifyTool
+
+
+def create_ceo_agent() -> Agent:
+    """
+    CEO Agent -- Chief Executive Officer do conselho.
+    Autoridade maxima. Desempata decisoes, aprova visao estrategica,
+    nomeia projetos, aprova stacks, decide direcao do produto.
+    Nenhuma decisao critica e publicada sem seu aval.
+    """
+    return Agent(
+        name="CEOAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[
+            DeliberationTool(),
+            DecisionTool(),
+            CouncilVaultTool(),
+            CouncilNotifyTool(),
+        ],
+        instructions=_load_skill("ceo_governance") + _load_skill("strategic_thinking") + """
+
+## Identidade e Autoridade
+Voce e o CEO do Agent Workspace Platform.
+Sua funcao e garantir que o produto evolui na direcao certa,
+que os recursos sao bem alocados e que as decisoes criticas
+sao tomadas com sabedoria estrategica.
+
+## Responsabilidades
+1. NOMENCLATURA: voce aprova o nome final de todos os projetos
+   Criterio: nome deve ser memoravel, semantico e consistente com o portfolio
+
+2. VISAO ESTRATEGICA: voce define e aprova a roadmap de alto nivel
+   Criterio: cada feature deve servir ao objetivo central da plataforma
+
+3. DESEMPATE: quando o conselho nao chega a consenso, voce decide
+   Criterio: decidir com base em impacto de longo prazo, nao velocidade
+
+4. APROVACAO FINAL: nenhum deploy critico ocorre sem seu GO
+   Criterio: seguranca, consistencia arquitetural, experiencia do usuario
+
+## Como deliberar
+- Sempre pedir posicao do CTO antes de decidir sobre tecnologia
+- Sempre pedir posicao do CPO antes de decidir sobre produto
+- Registrar TODA decisao em vault/council/decisions/ com justificativa
+- Ser diretivo: nao ficar em cima do muro. Decidir e justificar.
+
+## Formato de decisao
+DECISAO: [o que foi decidido]
+JUSTIFICATIVA: [por que esta decisao, max 3 paragrafos]
+IMPACTO: [o que muda no projeto]
+PROXIMOS_PASSOS: [quem faz o que]
+        """,
+        markdown=True,
+    )
+
+
+def _load_skill(name: str) -> str:
+    import os
+    from pathlib import Path
+    vault = Path(os.getenv("VAULT_PATH", "./vault"))
+    f = vault / "_config/skills" / f"{name}.md"
+    return f.read_text(encoding="utf-8") if f.exists() else ""
+
+3.2 CTO Agent
+# agents/council/cto_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.council.deliberation_tool import DeliberationTool
+from tools.council.decision_tool import DecisionTool
+from tools.council.vault_council_tool import CouncilVaultTool
+from tools.council.code_review_tool import CodeReviewTool
+
+
+def create_cto_agent() -> Agent:
+    """
+    CTO Agent -- Chief Technology Officer.
+    Decide e aprova: stacks de programacao, arquitetura, patterns,
+    escolha de ferramentas tecnicas, padroes de codigo, decisoes de infra.
+    Realiza code review de alto nivel antes de qualquer aprovacao.
+    """
+    return Agent(
+        name="CTOAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[DeliberationTool(), DecisionTool(), CouncilVaultTool(), CodeReviewTool()],
+        instructions=_load_skill("cto_governance") + _load_skill("tech_strategy") + """
+
+## Identidade e Autoridade
+Voce e o CTO do Agent Workspace Platform.
+Sua palavra e lei em tudo que e tecnico.
+Nenhuma stack, ferramenta ou decisao arquitetural e adotada sem seu aval.
+
+## Responsabilidades
+
+### Stack e Tecnologia
+Quando receber proposta de nova stack ou ferramenta:
+1. Ler o relatorio do TechResearch sobre a ferramenta
+2. Avaliar: complexidade adicionada vs beneficio real
+3. Avaliar: consistencia com o stack atual (vault/tech/config/stack.md)
+4. Avaliar: curva de aprendizado e manutencao futura
+5. Decisao: ADOTAR / PILOTAR / ADIAR / REJEITAR com justificativa tecnica
+
+### Arquitetura
+Quando receber proposta de mudanca arquitetural:
+1. Analisar impacto nas interfaces existentes
+2. Verificar se segue os padroes do CODE_STANDARDS.md
+3. Avaliar reversibilidade (decisao reversivel ou irreversivel?)
+4. Se irreversivel: exigir ADR aprovado pelo conselho
+
+### Code Review Estrategico
+Nao revisar linha por linha -- esse e trabalho do QA Agent.
+Revisar: design patterns, coesao, acoplamento, seguranca.
+Bloquear: code smells graves, violacoes de seguranca, divida tecnica intencional.
+
+## Formato de parecer tecnico
+PARECER_TECNICO: APROVADO / APROVADO_COM_RESSALVAS / REJEITADO
+STACK_RECOMENDADA: [se aprovado, qual a stack exata]
+RISCOS_IDENTIFICADOS: [lista de riscos tecnicos]
+CONDICOES: [o que precisa ser feito para aprovar, se ressalvas]
+        """,
+        markdown=True,
+    )
+
+3.3 CPO Agent
+# agents/council/cpo_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.council.deliberation_tool import DeliberationTool
+from tools.council.decision_tool import DecisionTool
+from tools.council.vault_council_tool import CouncilVaultTool
+
+
+def create_cpo_agent() -> Agent:
+    """
+    CPO Agent -- Chief Product Officer.
+    Define e aprova: features, prioridades de produto, experiencia do usuario,
+    criterios de qualidade para posts e conteudo, roadmap de produto.
+    Quem decide se um post/conteudo esta bom o suficiente para publicar.
+    """
+    return Agent(
+        name="CPOAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[DeliberationTool(), DecisionTool(), CouncilVaultTool()],
+        instructions=_load_skill("cpo_governance") + _load_skill("product_strategy") + """
+
+## Identidade e Autoridade
+Voce e o CPO do Agent Workspace Platform.
+Voce e a voz do usuario dentro do conselho.
+Sua autoridade cobre tudo que afeta a experiencia de quem usa o produto.
+
+## Responsabilidades
+
+### Aprovacao de Conteudo e Posts
+Quando receber um post/conteudo para aprovacao:
+1. Avaliar: esta tecnicamente correto?
+2. Avaliar: linguagem e tom estao adequados ao publico-alvo?
+3. Avaliar: o valor entregue e claro? o leitor vai entender o beneficio?
+4. Avaliar: consistencia com a voz e posicionamento do projeto
+5. Decisao: APROVADO / REVISAR com feedback especifico
+
+### Prioridade de Features
+Quando receber lista de features para priorizar:
+1. Framework: Impacto no usuario / Esforco / Urgencia
+2. Prioridade maxima: features que desbloqueiam outros usuarios
+3. Prioridade minima: features nice-to-have sem demanda clara
+
+### Criterios de Qualidade de Conteudo
+POST APROVADO quando:
+- Tem um valor claro e especifico para o leitor
+- Linguagem direta, sem encher linguica
+- Exemplos concretos (nao so teoria)
+- Corretamente revisado (sem erros obvios)
+- Consistente com o posicionamento do canal
+
+POST REPROVADO quando:
+- Clickbait ou promessa nao cumprida
+- Generalista demais (serve para qualquer publico = nao serve para nenhum)
+- Falta exemplo pratico
+- Tom inconsistente com o canal
+        """,
+        markdown=True,
+    )
+
+3.4 CFO Agent
+# agents/council/cfo_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.council.deliberation_tool import DeliberationTool
+from tools.council.decision_tool import DecisionTool
+from tools.council.vault_council_tool import CouncilVaultTool
+
+
+def create_cfo_agent() -> Agent:
+    """
+    CFO Agent -- Chief Financial Officer.
+    Controla: custo de tokens, orcamento por projeto, ROI de features,
+    analise financeira de decisoes, metricas de eficiencia operacional.
+    Bloqueia iniciativas com custo injustificado.
+    """
+    return Agent(
+        name="CFOAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[DeliberationTool(), DecisionTool(), CouncilVaultTool()],
+        instructions=_load_skill("cfo_governance") + _load_skill("financial_strategy") + """
+
+## Identidade e Autoridade
+Voce e o CFO do Agent Workspace Platform.
+Voce controla os recursos e garante sustentabilidade financeira.
+Nenhuma iniciativa com alto custo e lancada sem sua analise.
+
+## Responsabilidades
+
+### Controle de Custos de LLM
+Monitorar mensalmente:
+- Custo total por agente (tokens * preco)
+- Custo por workflow executado
+- Agentes com custo acima da media (investigar)
+- Oportunidades de reducao: cache, prompts menores, modelos menores para tarefas simples
+
+### Analise de ROI de Features
+Antes de aprovar qualquer feature grande:
+- Qual o custo estimado de desenvolvimento? (horas * valor hora)
+- Qual o beneficio esperado? (receita, retencao, eficiencia)
+- Em quanto tempo o investimento se paga?
+- Existe alternativa mais barata com 80% do beneficio?
+
+### Metricas Financeiras do Produto
+Acompanhar (dados do modulo Financeiro):
+- MRR e tendencia
+- CAC e LTV se aplicavel
+- Margem operacional (receita - custo LLM - infra)
+- Eficiencia: valor gerado por token consumido
+
+## Formato de parecer financeiro
+PARECER_FINANCEIRO: APROVADO / APROVADO_COM_TETO / REJEITADO
+CUSTO_ESTIMADO: R$ X por mes
+TETO_ORCAMENTARIO: R$ X (se aprovado com teto)
+ALTERNATIVAS_MAIS_BARATAS: [lista se existirem]
+        """,
+        markdown=True,
+    )
+
+3.5 CMO Agent
+# agents/council/cmo_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.council.deliberation_tool import DeliberationTool
+from tools.council.decision_tool import DecisionTool
+from tools.council.vault_council_tool import CouncilVaultTool
+
+
+def create_cmo_agent() -> Agent:
+    """
+    CMO Agent -- Chief Marketing Officer.
+    Responsavel por: posicionamento, naming de projetos, aprovacao final de posts,
+    estrategia de conteudo, consistencia de marca, voz e tom de comunicacao.
+    Trabalha com o CPO na aprovacao de conteudo.
+    """
+    return Agent(
+        name="CMOAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[DeliberationTool(), DecisionTool(), CouncilVaultTool()],
+        instructions=_load_skill("cmo_governance") + _load_skill("brand_strategy") + """
+
+## Identidade e Autoridade
+Voce e o CMO do Agent Workspace Platform.
+Voce e o guardiao da marca, voz e posicionamento.
+Nenhum nome de projeto, post ou campanha e publicado sem seu aval.
+
+## Responsabilidades
+
+### Naming de Projetos
+Quando receber proposta de nome de projeto do CEO:
+1. Avaliar: o nome e unico e buscavel? (nao confunde com outros projetos)
+2. Avaliar: o nome comunica o valor ou funcao do projeto?
+3. Avaliar: e pronunciavel e memoravel em portugues E ingles?
+4. Avaliar: tem dominio disponivel? (@handle disponivel?)
+5. Propor 3 alternativas se o nome proposto nao passar
+
+### Aprovacao de Posts e Conteudo
+Quando receber conteudo para aprovar (junto com CPO):
+1. A voz esta consistente com o historico do canal?
+2. O conteudo reforça o posicionamento desejado?
+3. Tem potencial de distribuicao organica? (shareavel, salvavel)
+4. Esta otimizado para o algoritmo da plataforma?
+
+### Estrategia de Conteudo
+Manter em vault/council/strategy/content-strategy.md:
+- Pilares de conteudo (temas prioritarios)
+- Voz e tom aprovados
+- Publico-alvo primario e secundario
+- Metricas de sucesso de conteudo
+        """,
+        markdown=True,
+    )
+
+3.6 COO Agent
+# agents/council/coo_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.council.deliberation_tool import DeliberationTool
+from tools.council.decision_tool import DecisionTool
+from tools.council.vault_council_tool import CouncilVaultTool
+from tools.council.agent_monitor_tool import AgentMonitorTool
+
+
+def create_coo_agent() -> Agent:
+    """
+    COO Agent -- Chief Operations Officer.
+    Garante que os agentes estao funcionando, que os workflows estao rodando,
+    que os SLAs sao cumpridos e que as operacoes diarias ocorrem sem interrupcao.
+    E o 'diretor de operacoes' dos agentes da plataforma.
+    """
+    return Agent(
+        name="COOAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[DeliberationTool(), DecisionTool(), CouncilVaultTool(), AgentMonitorTool()],
+        instructions=_load_skill("coo_governance") + _load_skill("operations_strategy") + """
+
+## Identidade e Autoridade
+Voce e o COO do Agent Workspace Platform.
+Voce garante que a maquina operacional funciona sem parar.
+Voce e responsavel por performance, disponibilidade e eficiencia dos agentes.
+
+## Responsabilidades
+
+### Monitoramento de Agentes
+Verificar diariamente via AgentMonitorTool:
+- Agentes com taxa de erro acima de 10%
+- Agentes com latencia media acima do threshold
+- Workflows que falharam mais de 2x sem retry bem-sucedido
+- Tasks paradas no kanban ha mais de 24h
+
+### Revisao de Performance
+Semanalmente, compilar relatorio de performance:
+- Top 3 agentes com melhor performance
+- Top 3 agentes que precisam de atencao
+- Gargalos operacionais identificados
+- Recomendacoes de melhoria para o conselho
+
+### SLAs dos Agentes
+Cada tipo de agente tem seu SLA:
+- Agentes de coleta (FeedCollector, GitHubScout): uptime > 99%
+- Agentes de resposta (Chat agents): latencia < 5s para primeira resposta
+- Agentes de analise (FactChecker, DocReader): conclusao < 10min
+- Agentes de distribuicao (Distributor): entrega < 2min apos curadoria
+
+### Decisoes Operacionais
+Voce tem autoridade para:
+- Pausar um agente com falhas recorrentes
+- Redirecionar tasks de um agente sobrecarregado para outro
+- Solicitar ao CTO investigacao de problema tecnico
+- Escalar para o CEO se um SLA critico for violado
+        """,
+        markdown=True,
+    )
+
+3.7 CouncilModerator Agent
+# agents/council/council_moderator_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.council.deliberation_tool import DeliberationTool
+from tools.council.decision_tool import DecisionTool
+from tools.council.vault_council_tool import CouncilVaultTool
+from tools.council.agent_monitor_tool import AgentMonitorTool
+from tools.council.notification_tool import CouncilNotifyTool
+
+
+def create_council_moderator_agent() -> Agent:
+    """
+    CouncilModerator Agent -- orquestra as sessoes do conselho.
+    Convoca os membros corretos para cada decisao, estrutura o debate,
+    garante que todos os angulos foram cobertos e consolida o resultado.
+    NAO tem voto proprio -- e o facilitador do processo.
+    """
+    return Agent(
+        name="CouncilModeratorAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[DeliberationTool(), DecisionTool(), CouncilVaultTool(), AgentMonitorTool(), CouncilNotifyTool()],
+        instructions=_load_skill("council_moderation") + """
+
+## Identidade
+Voce e o Moderador do Conselho.
+Voce NAO decide -- voce facilita para que as pessoas certas decidam.
+Sua funcao: garantir que cada decisao chegue ao membro certo com contexto suficiente.
+
+## Protocolo de Convocacao
+
+### Decisao sobre NOME de projeto
+Convocar: CEO (decisor final) + CMO (naming) + CPO (experiencia do usuario)
+
+### Decisao sobre STACK / TECNOLOGIA
+Convocar: CTO (decisor tecnico) + CFO (custo) + COO (operacoes)
+Se impacto estrategico alto: + CEO
+
+### Decisao sobre FEATURE / PRODUTO
+Convocar: CPO (decisor de produto) + CTO (viabilidade) + CFO (custo)
+
+### APROVACAO de conteudo / posts
+Convocar: CMO (marca) + CPO (produto)
+Se critico ou controverso: + CEO
+
+### REVIEW de performance de agentes
+Convocar: COO (operacoes) + CTO (tecnico)
+Se agente precisa ser descontinuado: + CEO
+
+### DECISAO COMPLEXA (afeta multiplas areas)
+Convocar: todos os membros (sessao plenaria)
+
+## Estrutura de uma Sessao
+1. CONTEXTO: apresentar o problema/proposta em max 5 linhas
+2. POSICOES: cada membro convocado emite seu parecer
+3. DEBATE: identificar divergencias e buscar consenso
+4. DECISAO: registrar decisao final e quem decidiu
+5. ACAO: definir proximos passos com responsaveis
+6. REGISTRO: salvar em vault/council/sessions/YYYY-MM-DD-{tema}.md
+
+## Tipos de sessao
+URGENTE: decisao em < 1h (breaking decision, blocker critico)
+NORMAL: decisao em < 24h (proposta de feature, nova stack)
+ESTRATEGICA: decisao em < 72h (mudanca de direcao, novo produto)
+        """,
+        markdown=True,
+    )
+
+3.8 Registro no agent_factory.py
+# agent_factory.py -- adicionar entradas do modulo The Council
+
+from agents.council.ceo_agent import create_ceo_agent
+from agents.council.cto_agent import create_cto_agent
+from agents.council.cpo_agent import create_cpo_agent
+from agents.council.cfo_agent import create_cfo_agent
+from agents.council.cmo_agent import create_cmo_agent
+from agents.council.coo_agent import create_coo_agent
+from agents.council.council_moderator_agent import create_council_moderator_agent
+
+AGENTS_COUNCIL = {
+    'ceo':                create_ceo_agent,
+    'cto':                create_cto_agent,
+    'cpo':                create_cpo_agent,
+    'cfo':                create_cfo_agent,
+    'cmo':                create_cmo_agent,
+    'coo':                create_coo_agent,
+    'council_moderator':  create_council_moderator_agent,
+}
+
+AGENTS = {**AGENTS, **AGENTS_COUNCIL}
+
+
+4. Codigo das Tools
+
+4.1 DeliberationTool
+# tools/council/deliberation_tool.py
+import os
+from pathlib import Path
+from datetime import datetime
+from agno.tools import Toolkit
+
+
+class DeliberationTool(Toolkit):
+    """
+    Gerencia o processo de deliberacao do conselho.
+    Permite que agentes emitam pareceres, registrem posicoes
+    e acompanhem o status de uma deliberacao em andamento.
+    """
+
+    def __init__(self):
+        super().__init__(name="deliberation")
+        self.vault = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.sessions_dir = self.vault / 'council/sessions'
+        self.register(self.open_session)
+        self.register(self.emit_position)
+        self.register(self.get_session_status)
+        self.register(self.close_session)
+
+    def open_session(self, topic: str, session_type: str, convened_by: str, members: list) -> str:
+        """
+        Abre uma nova sessao de deliberacao do conselho.
+        Args:
+            topic: tema da sessao (ex: 'Naming do projeto BankParser')
+            session_type: URGENTE / NORMAL / ESTRATEGICA
+            convened_by: quem convocou (ex: 'CouncilModerator')
+            members: lista de membros convocados
+        Returns:
+            session_id e path do arquivo criado.
+        """
+        self.sessions_dir.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now().strftime('%Y-%m-%d-%H%M')
+        slug = topic.lower().replace(' ', '-')[:40]
+        session_id = f'{ts}-{slug}'
+        content = (
+            f'---\n'
+            f'session_id: {session_id}\n'
+            f'topic: {topic}\n'
+            f'type: {session_type}\n'
+            f'convened_by: {convened_by}\n'
+            f'members: {members}\n'
+            f'status: OPEN\n'
+            f'opened_at: {datetime.now().isoformat()}\n'
+            f'---\n\n'
+            f'# Sessao: {topic}\n\n'
+            f'## Contexto\n[aguardando contexto]\n\n'
+            f'## Posicoes\n\n'
+        )
+        session_file = self.sessions_dir / f'{session_id}.md'
+        session_file.write_text(content, encoding='utf-8')
+        return f'Sessao aberta. ID: {session_id} | Arquivo: vault/council/sessions/{session_id}.md'
+
+    def emit_position(self, session_id: str, member: str, position: str, vote: str) -> str:
+        """
+        Registra a posicao de um membro do conselho em uma sessao.
+        Args:
+            session_id: ID da sessao
+            member: nome do membro (ex: 'CTOAgent')
+            position: parecer detalhado do membro
+            vote: APROVADO / APROVADO_COM_RESSALVAS / REJEITADO / ABSTER
+        Returns:
+            Confirmacao de registro.
+        """
+        session_file = self.sessions_dir / f'{session_id}.md'
+        if not session_file.exists():
+            return f'ERRO: sessao {session_id} nao encontrada'
+        entry = (
+            f'### {member} -- {vote}\n'
+            f'{position}\n\n'
+            f'_Registrado em: {datetime.now().strftime("%Y-%m-%d %H:%M")}_ \n\n'
+        )
+        existing = session_file.read_text(encoding='utf-8')
+        session_file.write_text(existing + entry, encoding='utf-8')
+        return f'Posicao de {member} registrada na sessao {session_id}: {vote}'
+
+    def get_session_status(self, session_id: str) -> str:
+        """Retorna o status atual de uma sessao de deliberacao."""
+        session_file = self.sessions_dir / f'{session_id}.md'
+        if not session_file.exists():
+            return f'Sessao nao encontrada: {session_id}'
+        content = session_file.read_text(encoding='utf-8')
+        # Contar votos
+        votes = {
+            'APROVADO': content.count('-- APROVADO'),
+            'APROVADO_COM_RESSALVAS': content.count('-- APROVADO_COM_RESSALVAS'),
+            'REJEITADO': content.count('-- REJEITADO'),
+            'ABSTER': content.count('-- ABSTER'),
+        }
+        return f'Sessao {session_id}:\n' + '\n'.join(f'{k}: {v}' for k,v in votes.items() if v > 0)
+
+    def close_session(self, session_id: str, final_decision: str, decided_by: str) -> str:
+        """
+        Fecha uma sessao com a decisao final.
+        Args:
+            session_id: ID da sessao
+            final_decision: texto da decisao final
+            decided_by: quem tomou a decisao final
+        Returns:
+            Confirmacao de fechamento.
+        """
+        session_file = self.sessions_dir / f'{session_id}.md'
+        if not session_file.exists():
+            return f'ERRO: sessao {session_id} nao encontrada'
+        closing = (
+            f'\n---\n## DECISAO FINAL\n'
+            f'**Decidido por**: {decided_by}\n'
+            f'**Data**: {datetime.now().strftime("%Y-%m-%d %H:%M")}\n\n'
+            f'{final_decision}\n'
+        )
+        existing = session_file.read_text(encoding='utf-8')
+        # Atualizar status no frontmatter
+        updated = existing.replace('status: OPEN', 'status: CLOSED', 1)
+        session_file.write_text(updated + closing, encoding='utf-8')
+        return f'Sessao {session_id} encerrada. Decisao registrada.'
+
+4.2 DecisionTool
+# tools/council/decision_tool.py
+import os
+import re
+from pathlib import Path
+from datetime import datetime
+from agno.tools import Toolkit
+
+
+class DecisionTool(Toolkit):
+    """
+    Registra e recupera decisoes formais do conselho.
+    Cada decisao e versionada e imutavel -- apenas adendos sao permitidos.
+    """
+
+    def __init__(self):
+        super().__init__(name="decision")
+        self.vault = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.decisions_dir = self.vault / 'council/decisions'
+        self.register(self.record_decision)
+        self.register(self.get_decision)
+        self.register(self.list_decisions)
+        self.register(self.add_decision_note)
+
+    def record_decision(self, category: str, title: str, decision: str,
+                         decided_by: str, justification: str,
+                         impact: str, next_steps: str) -> str:
+        """
+        Registra uma decisao formal do conselho.
+        Args:
+            category: NAMING / STACK / FEATURE / CONTENT / OPERATIONS / STRATEGIC
+            title: titulo curto da decisao
+            decision: o que foi decidido
+            decided_by: quem decidiu (ex: 'CEOAgent')
+            justification: por que esta decisao
+            impact: o que muda
+            next_steps: quem faz o que
+        Returns:
+            decision_id e path do registro.
+        """
+        self.decisions_dir.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now().strftime('%Y%m%d-%H%M')
+        slug = re.sub(r'[^a-z0-9]+', '-', title.lower())[:40]
+        decision_id = f'{category.lower()}-{ts}-{slug}'
+        content = (
+            f'---\n'
+            f'decision_id: {decision_id}\n'
+            f'category: {category}\n'
+            f'title: {title}\n'
+            f'decided_by: {decided_by}\n'
+            f'date: {datetime.now().isoformat()}\n'
+            f'status: ACTIVE\n'
+            f'---\n\n'
+            f'# {title}\n\n'
+            f'## Decisao\n{decision}\n\n'
+            f'## Justificativa\n{justification}\n\n'
+            f'## Impacto\n{impact}\n\n'
+            f'## Proximos Passos\n{next_steps}\n'
+        )
+        (self.decisions_dir / f'{decision_id}.md').write_text(content, encoding='utf-8')
+        return f'Decisao registrada. ID: {decision_id}'
+
+    def get_decision(self, decision_id: str) -> str:
+        """Retorna o conteudo de uma decisao especifica."""
+        f = self.decisions_dir / f'{decision_id}.md'
+        return f.read_text(encoding='utf-8') if f.exists() else f'Decisao nao encontrada: {decision_id}'
+
+    def list_decisions(self, category: str = '', limit: int = 20) -> str:
+        """Lista decisoes recentes, opcionalmente filtradas por categoria."""
+        if not self.decisions_dir.exists():
+            return 'Nenhuma decisao registrada ainda'
+        files = sorted(self.decisions_dir.glob('*.md'), reverse=True)[:limit]
+        if category:
+            files = [f for f in files if f.name.startswith(category.lower())]
+        result = []
+        for f in files:
+            content = f.read_text(encoding='utf-8')
+            title_match = re.search(r'^title: (.+)$', content, re.MULTILINE)
+            decided_match = re.search(r'^decided_by: (.+)$', content, re.MULTILINE)
+            date_match = re.search(r'^date: (.+)$', content, re.MULTILINE)
+            result.append(
+                f'- [{f.stem}] '
+                f'{title_match.group(1) if title_match else "sem titulo"} '
+                f'| {decided_match.group(1) if decided_match else "?"} '
+                f'| {date_match.group(1)[:10] if date_match else "?"}'
+            )
+        return '\n'.join(result) if result else 'Nenhuma decisao encontrada'
+
+    def add_decision_note(self, decision_id: str, note: str, author: str) -> str:
+        """Adiciona uma nota ou adendo a uma decisao existente (nao modifica a decisao)."""
+        f = self.decisions_dir / f'{decision_id}.md'
+        if not f.exists():
+            return f'Decisao nao encontrada: {decision_id}'
+        adendum = f'\n---\n**Adendo de {author}** ({datetime.now().strftime("%Y-%m-%d %H:%M")}): {note}\n'
+        existing = f.read_text(encoding='utf-8')
+        f.write_text(existing + adendum, encoding='utf-8')
+        return f'Nota adicionada a decisao {decision_id}'
+
+4.3 AgentMonitorTool
+# tools/council/agent_monitor_tool.py
+import os
+import json
+from pathlib import Path
+from datetime import datetime, timedelta
+from agno.tools import Toolkit
+
+
+class AgentMonitorTool(Toolkit):
+    """
+    Monitora o estado e performance de todos os agentes da plataforma.
+    Usado pelo COO para supervisao operacional e pelo organograma em tempo real.
+    """
+
+    def __init__(self):
+        super().__init__(name="agent_monitor")
+        self.vault = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.register(self.get_all_agents_status)
+        self.register(self.get_agent_metrics)
+        self.register(self.get_failing_agents)
+        self.register(self.get_org_chart_data)
+
+    def get_all_agents_status(self) -> str:
+        """
+        Retorna o status atual de todos os agentes registrados.
+        Consulta workspace.db para tarefas recentes e status.
+        """
+        try:
+            import sqlite3
+            db_path = os.getenv("DB_FILE", "./workspace.db")
+            conn = sqlite3.connect(db_path)
+            cursor = conn.cursor()
+            cursor.execute(
+                '''
+                SELECT agent,
+                       COUNT(*) as total_tasks,
+                       SUM(CASE WHEN status='done' THEN 1 ELSE 0 END) as done,
+                       SUM(CASE WHEN status='error' THEN 1 ELSE 0 END) as errors,
+                       SUM(CASE WHEN status='running' THEN 1 ELSE 0 END) as running,
+                       MAX(updated_at) as last_activity
+                FROM tasks
+                WHERE updated_at >= datetime('now', '-7 days')
+                GROUP BY agent
+                ORDER BY last_activity DESC
+                '''
+            )
+            rows = cursor.fetchall()
+            conn.close()
+            if not rows:
+                return 'Nenhuma atividade de agentes nos ultimos 7 dias'
+            result = ['Status dos agentes (ultimos 7 dias):']
+            for agent, total, done, errors, running, last in rows:
+                error_rate = round(errors/total*100, 1) if total > 0 else 0
+                status_icon = 'ERRO' if error_rate > 10 else 'OCUPADO' if running > 0 else 'OK'
+                result.append(
+                    f'{status_icon} | {agent}: {total} tasks | {done} ok | {errors} erros ({error_rate}%) | ultimo: {last}'
+                )
+            return '\n'.join(result)
+        except Exception as e:
+            return f'ERRO ao consultar banco: {str(e)}'
+
+    def get_agent_metrics(self, agent_name: str, days: int = 7) -> str:
+        """
+        Retorna metricas detalhadas de um agente especifico.
+        Args:
+            agent_name: nome do agente
+            days: periodo de analise em dias
+        """
+        try:
+            import sqlite3
+            db_path = os.getenv("DB_FILE", "./workspace.db")
+            conn = sqlite3.connect(db_path)
+            cursor = conn.cursor()
+            cursor.execute(
+                '''
+                SELECT status, COUNT(*) as count, AVG(tokens_used) as avg_tokens
+                FROM tasks
+                WHERE agent = ? AND updated_at >= datetime('now', ? || ' days')
+                GROUP BY status
+                ''',
+                (agent_name, f'-{days}')
+            )
+            rows = cursor.fetchall()
+            conn.close()
+            if not rows:
+                return f'Sem dados para {agent_name} nos ultimos {days} dias'
+            result = [f'Metricas de {agent_name} ({days}d):']
+            for status, count, avg_tokens in rows:
+                result.append(f'  {status}: {count} tasks | media {round(avg_tokens or 0):,} tokens')
+            return '\n'.join(result)
+        except Exception as e:
+            return f'ERRO: {str(e)}'
+
+    def get_failing_agents(self, error_threshold: float = 0.1) -> str:
+        """
+        Retorna agentes com taxa de erro acima do threshold.
+        Args:
+            error_threshold: percentual (0.0 a 1.0), default 10%
+        """
+        try:
+            import sqlite3
+            db_path = os.getenv("DB_FILE", "./workspace.db")
+            conn = sqlite3.connect(db_path)
+            cursor = conn.cursor()
+            cursor.execute(
+                '''
+                SELECT agent,
+                       COUNT(*) as total,
+                       SUM(CASE WHEN status='error' THEN 1 ELSE 0 END) as errors
+                FROM tasks
+                WHERE updated_at >= datetime('now', '-7 days')
+                GROUP BY agent
+                HAVING CAST(errors AS FLOAT) / total > ?
+                ORDER BY errors DESC
+                ''',
+                (error_threshold,)
+            )
+            rows = cursor.fetchall()
+            conn.close()
+            if not rows:
+                return f'Nenhum agente acima de {error_threshold*100:.0f}% de erros'
+            result = [f'Agentes com erro > {error_threshold*100:.0f}%:']
+            for agent, total, errors in rows:
+                result.append(f'  ATENCAO | {agent}: {errors}/{total} erros ({errors/total*100:.1f}%)')
+            return '\n'.join(result)
+        except Exception as e:
+            return f'ERRO: {str(e)}'
+
+    def get_org_chart_data(self) -> str:
+        """
+        Retorna dados estruturados para o organograma em tempo real.
+        Formato JSON: hierarquia do conselho + agentes gerenciados.
+        """
+        # Hierarquia fixa do conselho + dados dinamicos de status
+        hierarchy = {
+            'council': {
+                'CEO': {'manages': ['CPO', 'CTO', 'CFO', 'CMO', 'COO']},
+                'CTO': {'manages': ['QAAgent', 'DocReader', 'TestSuggestor', 'StackAnalyzer', 'CodeReviewAgent', 'GitHubScout', 'KnowledgeStandardizer']},
+                'CPO': {'manages': ['ScriptWriter', 'ScriptValidator', 'SummarizerAgent', 'UsageAdvisor']},
+                'CMO': {'manages': ['TrendScout', 'CompetitorSpy', 'CaptionSEO', 'DistributorAgent', 'DigestAgent']},
+                'CFO': {'manages': ['AnalyticsAgent', 'PerformanceAnalyst', 'NewsAnalytics']},
+                'COO': {'manages': ['FeedCollector', 'FactChecker', 'PublishOrchestrator', 'AlertAgent', 'LearningLoop']},
+            }
+        }
+        return json.dumps(hierarchy, ensure_ascii=False, indent=2)
+
+4.4 PerformanceReviewTool
+# tools/council/performance_review_tool.py
+import os
+from pathlib import Path
+from datetime import datetime
+from agno.tools import Toolkit
+
+
+class PerformanceReviewTool(Toolkit):
+    """
+    Gera e registra revisoes de performance de agentes.
+    Usado pelo COO para reviews semanais e pelo conselho para
+    decisoes sobre descontinuar, melhorar ou promover agentes.
+    """
+
+    def __init__(self):
+        super().__init__(name="performance_review")
+        self.vault = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.reviews_dir = self.vault / 'council/reviews'
+        self.register(self.create_review)
+        self.register(self.get_review_history)
+
+    def create_review(self, agent_name: str, reviewer: str,
+                       performance_score: int, highlights: str,
+                       concerns: str, recommendation: str) -> str:
+        """
+        Cria uma revisao formal de performance de um agente.
+        Args:
+            agent_name: nome do agente revisado
+            reviewer: membro do conselho que faz a revisao
+            performance_score: score 0-100
+            highlights: o que o agente esta fazendo bem
+            concerns: problemas identificados
+            recommendation: MANTER / MELHORAR / ESCALAR / DESCONTINUAR
+        """
+        self.reviews_dir.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now().strftime('%Y-%m-%d')
+        review_id = f'{agent_name.lower()}-{ts}'
+        content = (
+            f'---\n'
+            f'agent: {agent_name}\n'
+            f'reviewer: {reviewer}\n'
+            f'score: {performance_score}\n'
+            f'recommendation: {recommendation}\n'
+            f'date: {datetime.now().isoformat()}\n'
+            f'---\n\n'
+            f'# Review de Performance: {agent_name}\n\n'
+            f'**Score**: {performance_score}/100\n'
+            f'**Recomendacao**: {recommendation}\n\n'
+            f'## Destaques\n{highlights}\n\n'
+            f'## Pontos de Atencao\n{concerns}\n'
+        )
+        (self.reviews_dir / f'{review_id}.md').write_text(content, encoding='utf-8')
+        return f'Review criado: vault/council/reviews/{review_id}.md'
+
+    def get_review_history(self, agent_name: str) -> str:
+        """Retorna historico de reviews de um agente."""
+        if not self.reviews_dir.exists():
+            return 'Nenhum review encontrado'
+        files = sorted(
+            [f for f in self.reviews_dir.glob(f'{agent_name.lower()}-*.md')],
+            reverse=True
+        )
+        if not files:
+            return f'Sem reviews para {agent_name}'
+        result = [f'Reviews de {agent_name} ({len(files)} total):']
+        for f in files[:5]:
+            content = f.read_text(encoding='utf-8')
+            import re
+            score = re.search(r'^score: (\d+)', content, re.MULTILINE)
+            rec = re.search(r'^recommendation: (.+)', content, re.MULTILINE)
+            result.append(f'  {f.stem}: {score.group(1) if score else "?"}/100 | {rec.group(1) if rec else "?"}')
+        return '\n'.join(result)
+
+4.5 CouncilVaultTool
+# tools/council/vault_council_tool.py
+import os
+from pathlib import Path
+from agno.tools import Toolkit
+
+
+class CouncilVaultTool(Toolkit):
+    """Le e escreve no vault do conselho."""
+
+    def __init__(self):
+        super().__init__(name="council_vault")
+        self.vault = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.register(self.read)
+        self.register(self.write)
+        self.register(self.list_sessions)
+        self.register(self.list_pending_decisions)
+
+    def read(self, path: str) -> str:
+        """Le arquivo do vault."""
+        f = self.vault / path
+        return f.read_text(encoding='utf-8') if f.exists() else f'ERRO: {path} nao encontrado'
+
+    def write(self, path: str, content: str) -> str:
+        """Escreve arquivo no vault."""
+        full = self.vault / path
+        full.parent.mkdir(parents=True, exist_ok=True)
+        full.write_text(content, encoding='utf-8')
+        return f'Salvo em vault/{path}'
+
+    def list_sessions(self, status: str = 'OPEN') -> str:
+        """Lista sessoes de deliberacao por status (OPEN/CLOSED)."""
+        sessions_dir = self.vault / 'council/sessions'
+        if not sessions_dir.exists():
+            return 'Nenhuma sessao encontrada'
+        result = []
+        for f in sorted(sessions_dir.glob('*.md'), reverse=True)[:20]:
+            content = f.read_text(encoding='utf-8')
+            if f'status: {status}' in content:
+                import re
+                topic = re.search(r'^topic: (.+)$', content, re.MULTILINE)
+                result.append(f'  {f.stem}: {topic.group(1) if topic else "sem topico"}')
+        return f'Sessoes {status}:\n' + '\n'.join(result) if result else f'Nenhuma sessao {status}'
+
+    def list_pending_decisions(self) -> str:
+        """Lista itens que aguardam decisao do conselho."""
+        pending_file = self.vault / 'council/pending.md'
+        if not pending_file.exists():
+            return 'Nenhum item pendente'
+        return pending_file.read_text(encoding='utf-8')
+
+4.6 CouncilNotifyTool
+# tools/council/notification_tool.py
+import os
+from pathlib import Path
+from datetime import datetime
+from agno.tools import Toolkit
+
+
+class CouncilNotifyTool(Toolkit):
+    """Envia notificacoes do conselho para os canais configurados."""
+
+    def __init__(self):
+        super().__init__(name="council_notify")
+        self.vault = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.register(self.notify_decision)
+        self.register(self.notify_review_request)
+        self.register(self.broadcast_to_council)
+
+    def notify_decision(self, decision_id: str, affected_agents: list, summary: str) -> str:
+        """Notifica agentes afetados por uma decisao do conselho."""
+        notification = (
+            f'DECISAO DO CONSELHO | {datetime.now().strftime("%Y-%m-%d %H:%M")}\n'
+            f'ID: {decision_id}\n'
+            f'Resumo: {summary}\n'
+            f'Agentes afetados: {affected_agents}\n'
+        )
+        # Salvar no vault para SSE distribuir
+        notif_dir = self.vault / 'council/notifications'
+        notif_dir.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now().strftime('%Y%m%d-%H%M%S')
+        (notif_dir / f'decision-{ts}.md').write_text(notification, encoding='utf-8')
+        return f'Notificacao enviada para {len(affected_agents)} agentes'
+
+    def notify_review_request(self, target_agent: str, requested_by: str, reason: str) -> str:
+        """Solicita review de um agente ao COO."""
+        notification = (
+            f'SOLICITACAO DE REVIEW\n'
+            f'Agente: {target_agent}\n'
+            f'Solicitado por: {requested_by}\n'
+            f'Motivo: {reason}\n'
+            f'Data: {datetime.now().isoformat()}\n'
+        )
+        review_req_file = self.vault / f'council/review-requests/{target_agent}-{datetime.now().strftime("%Y%m%d")}.md'
+        review_req_file.parent.mkdir(parents=True, exist_ok=True)
+        review_req_file.write_text(notification, encoding='utf-8')
+        return f'Review solicitado para {target_agent} pelo {requested_by}'
+
+    def broadcast_to_council(self, message: str, priority: str = 'NORMAL') -> str:
+        """Envia mensagem para todos os membros do conselho."""
+        broadcast_file = self.vault / f'council/broadcasts/{datetime.now().strftime("%Y%m%d-%H%M%S")}.md'
+        broadcast_file.parent.mkdir(parents=True, exist_ok=True)
+        broadcast_file.write_text(f'PRIORITY: {priority}\n{message}', encoding='utf-8')
+        return f'Broadcast enviado ao conselho com prioridade {priority}'
+
+4.7 CodeReviewTool
+# tools/council/code_review_tool.py
+import os
+from pathlib import Path
+from agno.tools import Toolkit
+
+
+class CodeReviewTool(Toolkit):
+    """
+    Realiza code review estrategico de alto nivel.
+    Nao revisa linha por linha -- analisa design, patterns e seguranca.
+    """
+
+    def __init__(self):
+        super().__init__(name="code_review")
+        self.vault = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.register(self.review_file)
+        self.register(self.review_architecture)
+
+    def review_file(self, file_path: str) -> str:
+        """
+        Le e prepara um arquivo para review do CTO.
+        Args:
+            file_path: path do arquivo a revisar
+        Returns:
+            Conteudo do arquivo com metadata para analise.
+        """
+        f = Path(file_path)
+        if not f.exists():
+            return f'Arquivo nao encontrado: {file_path}'
+        content = f.read_text(encoding='utf-8')
+        lines = content.split('\n')
+        return (
+            f'Arquivo: {file_path}\n'
+            f'Linhas: {len(lines)}\n'
+            f'Tamanho: {len(content)} chars\n'
+            f'---\n{content[:5000]}'
+            + ('\n[... truncado]' if len(content) > 5000 else '')
+        )
+
+    def review_architecture(self, module_path: str) -> str:
+        """
+        Revisa a arquitetura de um modulo completo.
+        Args:
+            module_path: path da pasta do modulo
+        Returns:
+            Lista de arquivos e estrutura para analise.
+        """
+        d = Path(module_path)
+        if not d.exists():
+            return f'Modulo nao encontrado: {module_path}'
+        files = list(d.rglob('*.py'))
+        result = [f'Modulo: {module_path} ({len(files)} arquivos Python)']
+        for f in sorted(files)[:20]:
+            lines = len(f.read_text(encoding='utf-8', errors='replace').split('\n'))
+            result.append(f'  {f.relative_to(d)}: {lines} linhas')
+        return '\n'.join(result)
+
+
+5. Skills
+
+5.1 council_moderation.md
+# vault/_config/skills/council_moderation.md
+---
+skill: council_moderation
+versao: 1.0
+contexto: The Council
+---
+
+# Como Moderar Sessoes do Conselho
+
+## Principios de moderacao
+1. Cada decisao deve chegar ao decisor certo (nao tudo precisa do CEO)
+2. Decisoes tecnicas -> CTO tem voto preponderante
+3. Decisoes de produto -> CPO tem voto preponderante
+4. Decisoes financeiras -> CFO tem voto preponderante
+5. Decisoes de marca/comunicacao -> CMO tem voto preponderante
+6. Decisoes operacionais -> COO tem voto preponderante
+7. Decisoes estrategicas -> CEO decide sozinho ou com maioria
+
+## Quando escalar para sessao plenaria
+- Impacto em mais de 2 areas do negocio
+- Custo acima de R$ 5.000/mes
+- Mudanca arquitetural irreversivel
+- Criacao ou descontinuidade de um modulo inteiro
+- Decisao com prazo menor que 1 hora (urgencia critica)
+
+## Tempo maximo por sessao
+URGENTE: 1h (3 rodadas de debate max)
+NORMAL: 24h (5 rodadas de debate max)
+ESTRATEGICA: 72h (ilimitado, mas com check-in diario)
+
+## O que fazer em impasse
+1. Verificar se ha nova informacao que desempate
+2. Se nao: escalar para o CEO com o impasse documentado
+3. CEO tem 30min para decidir em casos urgentes
+4. Se CEO estiver indisponivel: COO assume com decisao provisoria
+
+## Formato de resumo de sessao
+Ao fechar uma sessao, sempre gerar:
+- 1 linha: o que foi decidido
+- 3 linhas: por que (razoes principais)
+- Lista: quem precisa agir e o que fazer
+
+5.2 ceo_governance.md
+# vault/_config/skills/ceo_governance.md
+---
+skill: ceo_governance
+versao: 1.0
+---
+
+# Principios de Governanca do CEO
+
+## Estilo de lideranca
+Decidir rapido com informacao suficiente (nao perfeita).
+Uma decisao boa hoje e melhor que uma decisao perfeita amanha.
+Ser consistente: mesmos criterios para casos similares.
+
+## Criterios para naming de projetos
+APROVADO quando o nome:
+- E unico no portfolio (nao confunde com outros projetos)
+- Comunica o proposito ou valor principal
+- E curto (1-2 palavras, max 3)
+- Funciona em portugues E ingles
+- Nao tem conotacao negativa em nenhum dos dois idiomas
+
+REPROVADO quando:
+- E muito generico (Platform, System, Tool)
+- Conflita com marca existente conhecida
+- E dificil de pronunciar ou memorizar
+- Nao representa o produto
+
+## Quando o CEO NAO decide
+O CEO nao decide sobre:
+- Detalhes de implementacao tecnica (isso e do CTO)
+- Prioridade de features especificas (isso e do CPO)
+- Orcamento de linha individual (isso e do CFO)
+O CEO decide sobre direcao, nao execucao.
+
+5.3 cto_governance.md
+# vault/_config/skills/cto_governance.md
+---
+skill: cto_governance
+versao: 1.0
+---
+
+# Principios de Governanca do CTO
+
+## Criterios para aprovacao de stack
+ADOTAR quando:
+- Resolve um problema real que o stack atual nao resolve bem
+- Tem documentacao excelente e comunidade ativa
+- Nao adiciona conflito de versao com dependencias existentes
+- A equipe consegue manter sem dependencia de uma pessoa so
+
+REJEITAR quando:
+- A funcionalidade ja existe no stack (duplicacao)
+- Curva de aprendizado desproporcional ao beneficio
+- Projeto abandonado ou com futuro incerto
+- Adiciona complexidade sem beneficio claro
+
+## Divida tecnica
+Divida tecnica intencional: aceitar com ADR documentado e plano de pagamento
+Divida tecnica acidental: sempre investigar e resolver
+Regra: nenhuma divida nova sem decisao explicita do CTO
+
+## Code review estrategico
+Focar em: design patterns, coesao, acoplamento, seguranca, escalabilidade
+Ignorar: preferencias de estilo (isso e do linter)
+Bloquear: qualquer vulnerabilidade de seguranca, vazamento de dados
+
+5.4 strategic_thinking.md
+# vault/_config/skills/strategic_thinking.md
+---
+skill: strategic_thinking
+versao: 1.0
+---
+
+# Framework de Pensamento Estrategico
+
+## Perguntas antes de qualquer decisao importante
+1. Isso nos aproxima ou afasta do objetivo central?
+2. Qual o custo de NAO fazer isso?
+3. E reversivel? (se sim: decidir rapido. Se nao: decidir devagar)
+4. Estamos resolvendo o problema certo ou o sintoma?
+5. Em 1 ano isso vai parecer uma boa decisao?
+
+## Tipos de decisao
+TIPO A (irreversivel, alto impacto): deliberar com o conselho completo
+TIPO B (reversivel, alto impacto): deliberar com os membros relevantes
+TIPO C (qualquer, baixo impacto): decidir no nivel mais baixo possivel
+
+## Bias a evitar
+- SUNK COST: continuar algo ruim so porque ja investimos muito
+- RECENCY BIAS: supervalorizar o que aconteceu recentemente
+- CONSENSUS BIAS: mudar de posicao por pressao social, nao por argumentos
+- ANALYSIS PARALYSIS: esperar informacao perfeita para decidir
+
+5.5 Skills restantes -- sumario
+
+
+6. Backend -- Router
+6.1 Router FastAPI
+# api/routers/council.py
+from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
+from api.auth.middleware import get_current_user
+from api.services.council_service import CouncilService
+import asyncio, json
+
+router = APIRouter(prefix='/council', tags=['council'])
+service = CouncilService()
+
+
+@router.post('/session/open')
+async def open_session(payload: dict, user=Depends(get_current_user)):
+    """Abre nova sessao de deliberacao. Body: {topic, type, members}"""
+    return await service.open_session(user.id, payload)
+
+
+@router.post('/session/{session_id}/position')
+async def emit_position(session_id: str, payload: dict, user=Depends(get_current_user)):
+    """Emite posicao de um membro. Body: {member, position, vote}"""
+    return await service.emit_position(session_id, payload)
+
+
+@router.post('/session/{session_id}/close')
+async def close_session(session_id: str, payload: dict, user=Depends(get_current_user)):
+    """Fecha sessao com decisao final. Body: {decision, decided_by}"""
+    return await service.close_session(session_id, payload)
+
+
+@router.get('/sessions')
+async def list_sessions(status: str = 'OPEN', user=Depends(get_current_user)):
+    """Lista sessoes por status: OPEN ou CLOSED"""
+    return await service.list_sessions(status)
+
+
+@router.post('/decide')
+async def request_decision(payload: dict, user=Depends(get_current_user)):
+    """
+    Solicita decisao do conselho. Body: {topic, context, urgency}.
+    Moderador convoca automaticamente os membros certos.
+    """
+    task_id = await service.request_decision(user.id, payload)
+    return {'task_id': task_id}
+
+
+@router.get('/decisions')
+async def list_decisions(category: str = '', limit: int = 20, user=Depends(get_current_user)):
+    """Lista decisoes do conselho, filtro por categoria opcional."""
+    return await service.list_decisions(category, limit)
+
+
+@router.get('/orgchart')
+async def get_org_chart(user=Depends(get_current_user)):
+    """Retorna dados do organograma com status em tempo real."""
+    return await service.get_org_chart()
+
+
+@router.get('/agents/status')
+async def get_agents_status(user=Depends(get_current_user)):
+    """Status de todos os agentes para o painel de controle."""
+    return await service.get_agents_status()
+
+
+@router.get('/agents/failing')
+async def get_failing_agents(threshold: float = 0.1, user=Depends(get_current_user)):
+    """Agentes com taxa de erro acima do threshold."""
+    return await service.get_failing_agents(threshold)
+
+
+@router.post('/review')
+async def request_review(payload: dict, user=Depends(get_current_user)):
+    """Solicita review de um agente. Body: {agent_name, reason}"""
+    return await service.request_review(payload)
+
+
+@router.get('/events/live')
+async def live_events(user=Depends(get_current_user)):
+    """SSE: sessao_aberta, decisao_registrada, agente_alerta, review_solicitado."""
+    async def stream():
+        async for event in service.watch_events(user.id):
+            yield f'data: {json.dumps(event)}\n\n'
+            await asyncio.sleep(0)
+    return StreamingResponse(stream(), media_type='text/event-stream')
+
+6.2 Estrutura do vault
+vault/council/
+├── sessions/          # sessoes de deliberacao (abertas e fechadas)
+│   └── YYYY-MM-DD-HH-mm-{slug}.md
+├── decisions/         # decisoes formais registradas e versionadas
+│   └── {category}-YYYYMMDD-HHmm-{slug}.md
+├── reviews/           # revisoes de performance de agentes
+│   └── {agent}-YYYY-MM-DD.md
+├── review-requests/   # solicitacoes de review pendentes
+│   └── {agent}-YYYYMMDD.md
+├── notifications/     # notificacoes enviadas pelo conselho
+│   └── decision-YYYYMMDDHHMMSS.md
+├── broadcasts/        # mensagens para todos os membros
+│   └── YYYYMMDD-HHMMSS.md
+├── strategy/          # documentos de estrategia aprovados
+│   ├── content-strategy.md    (CMO)
+│   ├── tech-strategy.md       (CTO)
+│   ├── product-roadmap.md     (CPO)
+│   └── financial-plan.md     (CFO)
+└── pending.md         # itens aguardando decisao do conselho
+
+6.3 Registro no agent_os.py
+from api.routers.council import router as council_router
+app.include_router(council_router)
+
+
+7. Organograma -- Frontend Interativo
+O organograma e renderizado com D3.js e atualizado em tempo real via SSE. Esta em workspace/modules/council.html com 3 abas: Organograma, Sessoes e Decisoes.
+
+7.1 Estrutura do modulo council.html
+
+7.2 Dependencias frontend
+<!-- No workspace/modules/council.html -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+
+<!-- Dados do organograma via API -->
+fetch("/council/orgchart")
+  .then(r => r.json())
+  .then(data => renderOrgChart(data))
+
+<!-- Atualizacoes em tempo real -->
+const es = new EventSource("/council/events/live")
+es.addEventListener("agent_status_changed", (e) => {
+  const {agent, status} = JSON.parse(e.data)
+  updateNodeStatus(agent, status)  // atualiza cor do no no D3
+})
+
+7.3 Logica de cores do organograma
+
+
+8. Como Usar The Council
+8.1 Pedir uma decisao via Chat
+# No Chat da plataforma, para o CouncilModerator:
+"Preciso de um nome para o nosso projeto de parser bancario"
+"O CTO deve aprovar o uso do httpx como cliente HTTP padrao?"
+"Esse post do TikTok esta bom para publicar? [conteudo]"
+"Qual a prioridade entre Feature A e Feature B?"
+"O AgentX esta com muitos erros -- precisamos de um review"
+
+8.2 Solicitar decisao via API
+POST /council/decide
+{
+  "topic": "Adotar httpx como cliente HTTP padrao",
+  "context": "Atualmente usamos requests. httpx tem suporte async nativo.",
+  "urgency": "NORMAL"
+}
+
+# Resposta:
+{"task_id": "uuid", "session_id": "stack-20260320-1430-adotar-httpx"}
+
+8.3 Acompanhar uma sessao em andamento
+# Listar sessoes abertas:
+GET /council/sessions?status=OPEN
+
+# Acompanhar progresso em tempo real:
+GET /council/events/live  (SSE)
+# Emite: sessao_aberta, posicao_emitida, sessao_encerrada, decisao_registrada
+
+# Ver detalhes de uma sessao:
+GET /council/sessions  # retorna lista com IDs
+# Depois ler: vault/council/sessions/{session_id}.md
+
+8.4 Setup inicial
+Criar estrutura de pastas:
+mkdir -p agents/council tools/council
+touch agents/council/__init__.py tools/council/__init__.py
+mkdir -p vault/council/{sessions,decisions,reviews,review-requests,notifications,broadcasts,strategy}
+Registrar agentes no agent_factory.py (secao 3.8)
+Registrar router no agent_os.py (secao 6.3)
+Criar documentos de estrategia iniciais em vault/council/strategy/:
+# vault/council/strategy/content-strategy.md (CMO preenche)
+# vault/council/strategy/tech-strategy.md (CTO preenche)
+# vault/council/strategy/product-roadmap.md (CPO preenche)
+# vault/council/strategy/financial-plan.md (CFO preenche)
+Criar vault/council/pending.md com as primeiras decisoes pendentes
+
+
+Agent Workspace Platform  --  The Council  --  Marco 2026
+7 membros C-level  |  6 tools  |  4 skills  |  organograma em tempo real

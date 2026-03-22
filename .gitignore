@@ -1,0 +1,42 @@
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Project files and DB
+*.db
+*.sqlite3
+
+# Logs
+logs/
+*.log
+
+# C C++ build outputs
+build/
+dist/
+*.egg-info/
+
+# specific to the platform
+meus-agentes/tmp/
+meus-agentes/audio/
+meus-agentes/video/
+
+# temporary and workspace data
+.gemini/

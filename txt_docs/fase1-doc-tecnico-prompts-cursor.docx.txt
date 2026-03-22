@@ -1,0 +1,602 @@
+Agent Workspace Platform
+Fase 1 — Fundação Crítica
+Documento Técnico + Prompts Cursor Agent Mode
+Duração estimada: 1 semana  ·  Março 2026
+Pré-requisito: Fase 0 concluída (vault + agentes base rodando)
+Entregáveis: Auth, Schema do banco, Fila async, Watcher do vault
+Sumário
+Parte 1 — Documento Técnico
+Esta fase resolve os 4 problemas críticos que bloqueiam todos os outros módulos. Nenhum módulo da plataforma funciona corretamente sem esses 4 pilares implementados.
+1. Autenticação e isolamento por usuário
+O sistema precisa de multi-tenant por sessão — cada usuário vê apenas seus próprios dados. Isso afeta todas as queries do banco, todos os agentes e todos os módulos.
+Abordagem
+Autenticação simples com usuário + senha (bcrypt) — sem OAuth externo nesta fase
+Sessão via JWT armazenado em cookie HttpOnly (não localStorage)
+Middleware FastAPI que extrai user_id do JWT em cada request
+user_id injetado como parâmetro em todas as queries do workspace.db
+Não implementar OAuth/SSO agora — complexidade desnecessária para 2–5 usuários locais. JWT com cookie é suficiente e seguro.
+Arquivos a criar
+Arquivo
+Responsabilidade
+api/auth/models.py
+User, Session (Pydantic models)
+api/auth/service.py
+create_user, login, verify_token, hash_password
+api/auth/middleware.py
+AuthMiddleware — injeta user_id em request.state
+api/routers/auth.py
+POST /auth/login, POST /auth/logout, GET /auth/me
+api/routers/users.py
+GET /users, POST /users (admin only)
+workspace/login.html
+Página de login (HTMX simples)
+Schema — tabela users e sessions
+Tabela
+Campo
+Tipo
+Descrição
+users
+id
+TEXT PK
+UUID gerado na criação
+users
+username
+TEXT UNIQUE
+Nome de usuário único
+users
+password_hash
+TEXT
+bcrypt hash — nunca plaintext
+users
+role
+TEXT
+admin | member — controla permissões
+users
+created_at
+TEXT
+ISO 8601
+sessions
+id
+TEXT PK
+UUID da sessão
+sessions
+user_id
+TEXT FK
+FK → users.id
+sessions
+token_hash
+TEXT
+Hash do JWT para revogação
+sessions
+expires_at
+TEXT
+Expiração da sessão (7 dias padrão)
+sessions
+created_at
+TEXT
+ISO 8601
+2. Schema completo do workspace.db
+Todas as tabelas precisam existir antes de qualquer módulo ser desenvolvido. Usar Alembic para migrations garante que o schema evolua de forma controlada.
+Setup Alembic
+uv add alembic
+alembic init alembic — gera estrutura de migrations
+alembic/env.py aponta para workspace.db
+Cada tabela nova = uma migration separada
+Tabelas do workspace.db
+Tabela
+Campo
+Tipo
+Descrição
+tasks
+id
+TEXT PK
+UUID da tarefa
+tasks
+user_id
+TEXT FK
+FK → users.id
+tasks
+agent
+TEXT
+Nome do agente responsável
+tasks
+title
+TEXT
+Título curto da tarefa
+tasks
+description
+TEXT
+Descrição completa
+tasks
+project
+TEXT
+Projeto relacionado (ex: bank-parser)
+tasks
+priority
+TEXT
+high | medium | low
+tasks
+status
+TEXT
+pending | running | done | error
+tasks
+result
+TEXT
+Resultado/output do agente
+tasks
+vault_path
+TEXT
+Caminho da nota salva no vault
+tasks
+created_at
+TEXT
+ISO 8601
+tasks
+updated_at
+TEXT
+ISO 8601
+workflows
+id
+TEXT PK
+UUID do workflow
+workflows
+user_id
+TEXT FK
+FK → users.id
+workflows
+name
+TEXT
+Nome do workflow
+workflows
+steps
+TEXT
+JSON: lista de etapas e condições
+workflows
+schedule
+TEXT
+Expressão cron (null = manual)
+workflows
+created_at
+TEXT
+ISO 8601
+workflow_runs
+id
+TEXT PK
+UUID da execução
+workflow_runs
+workflow_id
+TEXT FK
+FK → workflows.id
+workflow_runs
+user_id
+TEXT FK
+FK → users.id
+workflow_runs
+status
+TEXT
+running | done | error | paused
+workflow_runs
+current_step
+INTEGER
+Índice do passo atual
+workflow_runs
+context
+TEXT
+JSON: contexto acumulado
+workflow_runs
+started_at
+TEXT
+ISO 8601
+workflow_runs
+finished_at
+TEXT
+ISO 8601 (null se em andamento)
+notifications
+id
+TEXT PK
+UUID da notificação
+notifications
+user_id
+TEXT FK
+FK → users.id
+notifications
+type
+TEXT
+task_done | error | alert | agent_published
+notifications
+title
+TEXT
+Título curto
+notifications
+body
+TEXT
+Descrição completa
+notifications
+read
+INTEGER
+0 = não lida, 1 = lida
+notifications
+created_at
+TEXT
+ISO 8601
+integrations
+id
+TEXT PK
+UUID da integração
+integrations
+user_id
+TEXT FK
+FK → users.id
+integrations
+name
+TEXT
+Ex: Notion MCP
+integrations
+type
+TEXT
+mcp | api | webhook | oauth
+integrations
+config
+TEXT
+JSON: url, headers (sem secrets)
+integrations
+status
+TEXT
+connected | disconnected | error
+integrations
+updated_at
+TEXT
+ISO 8601
+Secrets de integrações (API keys, tokens) ficam SEMPRE no .env — nunca no banco. O banco guarda apenas a configuração não sensível (url, nome, tipo).
+3. Fila de execução assíncrona
+O BackgroundTasks do FastAPI não é adequado para workflows longos porque: não persiste status, não tem retry, não controla concorrência e perde tarefas se o servidor reiniciar. A solução usa asyncio.Queue com persistência no banco.
+Arquitetura da fila
+asyncio.Queue em memória como canal de comunicação
+Worker pool com N workers configurável (padrão: 3)
+Status de cada tarefa persistido no workspace.db em tempo real
+Retry automático até 3 vezes com backoff: 5s, 30s, 120s
+Timeout por tarefa configurável (padrão: 5 minutos)
+Recovery na startup: tarefas "running" no banco são recolocadas na fila
+Arquivos a criar
+Arquivo
+Responsabilidade
+api/queue/worker.py
+TaskWorker — consome a fila, executa agentes, atualiza banco
+api/queue/queue.py
+TaskQueue — asyncio.Queue + métodos enqueue/dequeue
+api/queue/retry.py
+RetryPolicy — backoff exponencial, max retries
+api/queue/recovery.py
+startup_recovery — recoloca tarefas orphãs na fila
+api/services/task_service.py
+create_task, update_status, complete_task, fail_task
+Contrato de uma tarefa na fila
+TaskPayload(id, user_id, agent, message, context, retry_count, timeout_seconds)
+Fluxo de execução
+POST /tasks → TaskService.create_task() → salva no banco (status: pending) → enqueue()
+Worker.run() → dequeue() → TaskAgent.run(message) → stream de tokens
+Cada chunk de token → SSE para o frontend atualizar kanban
+Ao concluir → TaskService.complete_task() → banco (status: done) → SSE done
+Se falhar → RetryPolicy.should_retry() → sim: backoff + requeue / não: banco (status: error)
+4. Watcher do vault
+O watcher monitora mudanças nos arquivos .md do vault e dispara reindexação incremental no LanceDB. Sem isso, a Base de Conhecimento fica desatualizada.
+Implementação
+watchdog library monitorando vault/ recursivamente
+Evento de mudança → debounce de 2s (evita flood em edições rápidas)
+Debounce resolvido → identifica arquivos modificados/criados/deletados
+Reindexação incremental: só os arquivos alterados, não o vault inteiro
+SSE emite sync.started, sync.progress, sync.done para o frontend
+Badge de sincronização no topbar atualiza em tempo real
+Arquivos a criar
+Arquivo
+Responsabilidade
+api/vault/watcher.py
+VaultWatcher — watchdog handler com debounce
+api/vault/indexer.py
+VaultIndexer — reindexação incremental no LanceDB
+api/vault/sync_service.py
+SyncService — coordena watcher + indexer + SSE
+api/routers/knowledge.py
+GET /events/knowledge/sync (SSE endpoint)
+O watcher deve iniciar junto com o FastAPI usando lifespan. Ao encerrar, o watcher para graciosamente.
+5. Lifespan do FastAPI — startup e shutdown
+Todos os componentes acima iniciam no lifespan do FastAPI para garantir ordem correta e shutdown gracioso:
+# agent_os.py
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await run_migrations()           # Alembic migrations
+    await task_queue.start_workers() # 3 workers async
+    await startup_recovery()         # recoloca tarefas orphãs
+    vault_watcher.start()            # inicia watchdog
+    await knowledge_indexer.load()   # carrega índice LanceDB
+    yield
+    vault_watcher.stop()             # para watchdog
+    await task_queue.stop_workers()  # drain da fila
+Parte 2 — Prompts para Cursor Agent Mode
+Cada prompt abaixo é executado sequencialmente no Cursor Agent Mode. Todos assumem que o arquivo vault/_config/CODE_STANDARDS.md está acessível e que o projeto base (setup_agno_project.py) já foi executado.
+Como usar: abra o Cursor, ative o Agent Mode (Cmd+Shift+P → "Agent Mode"), cole o prompt completo e pressione Enter. O agente vai criar os arquivos, instalar dependências e rodar os testes automaticamente.
+Prompt 1 — Setup inicial e dependências
+Cole no Cursor Agent Mode:
+ 
+Você está trabalhando no projeto Agent Workspace Platform (Python/FastAPI/Agno).
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer ação.
+TAREFA: Instalar dependências da Fase 1 e criar estrutura de pastas.
+1. Execute os comandos de instalação:
+   uv add alembic bcrypt pyjwt watchdog python-multipart
+2. Crie as seguintes pastas vazias com __init__.py:
+   api/auth/
+   api/queue/
+   api/vault/
+3. No pyproject.toml, adicione as dependências instaladas
+   na seção [project.dependencies] se ainda não estiverem.
+4. Crie o arquivo api/__init__.py se não existir.
+5. Confirme que todos os imports funcionam rodando:
+   python -c "import alembic, bcrypt, jwt, watchdog"
+Siga o CODE_STANDARDS.md: type hints em todas as funções,
+docstrings em todos os módulos, snake_case nos arquivos.
+ 
+Prompt 2 — Schema do banco e Alembic
+Cole no Cursor Agent Mode:
+ 
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer ação.
+TAREFA: Criar o schema completo do workspace.db com Alembic.
+1. Inicialize o Alembic no projeto:
+   alembic init alembic
+2. Configure alembic/env.py para apontar para workspace.db:
+   - DATABASE_URL = "sqlite:///./workspace.db"
+   - Use SQLAlchemy com SQLite
+3. Crie o arquivo api/database/models.py com os modelos SQLAlchemy:
+   class User(Base):
+     id: str (PK, UUID)
+     username: str (UNIQUE)
+     password_hash: str
+     role: str (default="member")
+     created_at: str
+   class Session(Base):
+     id: str (PK, UUID)
+     user_id: str (FK → users.id)
+     token_hash: str
+     expires_at: str
+     created_at: str
+   class Task(Base):
+     id, user_id (FK), agent, title, description,
+     project, priority, status, result, vault_path,
+     created_at, updated_at
+   class Workflow(Base):
+     id, user_id (FK), name, steps (JSON TEXT),
+     schedule, created_at
+   class WorkflowRun(Base):
+     id, workflow_id (FK), user_id (FK), status,
+     current_step (INT), context (JSON TEXT),
+     started_at, finished_at
+   class Notification(Base):
+     id, user_id (FK), type, title, body,
+     read (INT default 0), created_at
+   class Integration(Base):
+     id, user_id (FK), name, type, config (JSON TEXT),
+     status, updated_at
+4. Gere a migration inicial:
+   alembic revision --autogenerate -m "initial_schema"
+5. Aplique a migration:
+   alembic upgrade head
+6. Verifique que workspace.db foi criado com todas as tabelas.
+Regras:
+- Todos os IDs são UUID gerados com str(uuid4())
+- Timestamps no formato ISO 8601 (datetime.now().isoformat())
+- JSON fields como TEXT no SQLite
+- Constraints NOT NULL em campos obrigatórios
+ 
+Prompt 3 — Autenticação e middleware
+Cole no Cursor Agent Mode:
+ 
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer ação.
+O schema do banco já foi criado (Prompt 2 concluído).
+TAREFA: Implementar autenticação JWT com middleware FastAPI.
+1. Crie api/auth/service.py com as funções:
+   def hash_password(password: str) -> str
+     """Gera bcrypt hash da senha."""
+   def verify_password(password: str, hash: str) -> bool
+     """Verifica senha contra o hash."""
+   def create_token(user_id: str, username: str) -> str
+     """Gera JWT com expiração de 7 dias."""
+   def verify_token(token: str) -> dict | None
+     """Verifica e decodifica JWT. Retorna None se inválido."""
+   async def create_user(username: str, password: str, role: str) -> User
+     """Cria usuário no banco. Raise ValueError se username já existe."""
+   async def login(username: str, password: str) -> str | None
+     """Retorna token JWT se credenciais válidas, None caso contrário."""
+2. Crie api/auth/middleware.py com AuthMiddleware:
+   - Extrai token do cookie "auth_token"
+   - Verifica o JWT
+   - Injeta user_id e username em request.state
+   - Retorna 401 JSON se token inválido ou ausente
+   - Rotas públicas que ignoram auth: ["/auth/login", "/static", "/health"]
+3. Crie api/routers/auth.py com:
+   POST /auth/login — recebe {username, password}, retorna cookie + JSON
+   POST /auth/logout — limpa cookie
+   GET /auth/me — retorna {user_id, username, role}
+4. Crie workspace/login.html com formulário HTMX simples:
+   - Campo username e password
+   - hx-post="/auth/login" hx-target="body"
+   - Redireciona para / após login bem-sucedido
+   - Estilo minimalista compatível com o design system da plataforma
+5. Registre o middleware no agent_os.py:
+   app.add_middleware(AuthMiddleware)
+6. Crie um usuário admin padrão no startup se não existir:
+   username: "admin", password: "admin123" (mudar no primeiro login)
+7. Escreva testes em tests/test_auth.py cobrindo:
+   - Login com credenciais corretas → 200 + cookie
+   - Login com senha errada → 401
+   - Request sem token → 401
+   - Request com token válido → user_id em request.state
+Variáveis de ambiente necessárias (.env):
+   JWT_SECRET=gere_uma_string_aleatoria_longa
+   JWT_EXPIRY_DAYS=7
+ 
+Prompt 4 — Fila assíncrona de tarefas
+Cole no Cursor Agent Mode:
+ 
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer ação.
+Auth e banco já implementados (Prompts 2 e 3 concluídos).
+TAREFA: Implementar fila assíncrona robusta para execução de agentes.
+1. Crie api/queue/models.py com o dataclass TaskPayload:
+   @dataclass
+   class TaskPayload:
+     id: str
+     user_id: str
+     agent: str
+     message: str
+     context: dict
+     retry_count: int = 0
+     max_retries: int = 3
+     timeout_seconds: int = 300
+2. Crie api/queue/retry.py com RetryPolicy:
+   def should_retry(payload: TaskPayload) -> bool
+     """True se retry_count < max_retries."""
+   def backoff_seconds(retry_count: int) -> int
+     """Retorna: 5s, 30s, 120s para retries 0, 1, 2."""
+3. Crie api/queue/queue.py com TaskQueue:
+   class TaskQueue:
+     _queue: asyncio.Queue
+     _workers: list[asyncio.Task]
+     async def enqueue(payload: TaskPayload) -> None
+       """Adiciona tarefa na fila e atualiza status no banco para pending."""
+     async def start_workers(n: int = 3) -> None
+       """Inicia N workers consumindo a fila."""
+     async def stop_workers() -> None
+       """Para workers graciosamente — drena fila atual antes de parar."""
+4. Crie api/queue/worker.py com TaskWorker:
+   async def run() -> None:
+     Loop infinito:
+     1. payload = await queue.get()
+     2. Atualiza banco: status=running
+     3. Emite SSE: task.started
+     4. Executa: result = await asyncio.wait_for(
+            agent.arun(payload.message), timeout=payload.timeout_seconds)
+     5. Atualiza banco: status=done, result=result
+     6. Emite SSE: task.completed
+     Se exceção:
+     7. Se should_retry: await asyncio.sleep(backoff); requeue
+     8. Senão: banco status=error, SSE task.error
+5. Crie api/queue/recovery.py com startup_recovery():
+   async def startup_recovery() -> None:
+     """Ao iniciar, busca tasks com status=running no banco
+     e as recoloca na fila com retry_count incrementado."""
+6. Crie api/services/task_service.py com:
+   async def create_task(user_id, agent, title, message, project, priority) -> Task
+   async def update_task_status(task_id, status, result=None) -> None
+   async def get_tasks(user_id) -> list[Task]
+   async def get_task(task_id) -> Task | None
+7. Registre no lifespan do agent_os.py:
+   - startup: await task_queue.start_workers(3)
+   - startup: await startup_recovery()
+   - shutdown: await task_queue.stop_workers()
+8. Testes em tests/test_queue.py:
+   - enqueue → task no banco com status pending
+   - worker executa → status muda para running depois done
+   - falha com retry < max → status volta para pending
+   - falha com retry >= max → status vai para error
+ 
+Prompt 5 — Watcher do vault
+Cole no Cursor Agent Mode:
+ 
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer ação.
+Os 4 prompts anteriores foram concluídos.
+TAREFA: Implementar watcher do vault com reindexação incremental.
+1. Crie api/vault/watcher.py com VaultWatcher:
+   class VaultWatcher:
+     _observer: watchdog.Observer
+     _pending_files: set[str]
+     _debounce_task: asyncio.Task | None
+     def start() -> None
+       """Inicia watchdog monitorando VAULT_PATH recursivamente."""
+     def stop() -> None
+       """Para watchdog graciosamente."""
+     def on_modified(path: str) -> None
+       """Handler: adiciona path em _pending_files, cancela/agenda debounce."""
+     async def _debounced_reindex() -> None
+       """Aguarda 2s, depois chama indexer para todos os pending_files."""
+   Monitorar eventos: FileCreated, FileModified, FileDeleted
+   Ignorar arquivos que não terminam em .md
+   Ignorar arquivos em vault/.obsidian/ e vault/_attachments/
+2. Crie api/vault/indexer.py com VaultIndexer:
+   class VaultIndexer:
+     _kb: TextKnowledgeBase  (LanceDB)
+     async def load(recreate: bool = False) -> None
+       """Carrega/cria índice LanceDB do vault completo."""
+     async def reindex_files(paths: list[str]) -> int
+       """Reindexação incremental — apenas os arquivos alterados.
+       Retorna número de arquivos reindexados."""
+     async def remove_file(path: str) -> None
+       """Remove arquivo deletado do índice."""
+     async def search(query: str, limit: int = 10) -> list[dict]
+       """Busca semântica — retorna [{path, content, score}]."""
+3. Crie api/vault/sync_service.py com SyncService:
+   - Coordena VaultWatcher + VaultIndexer
+   - Emite SSE via asyncio.Queue de sync_events:
+     {"type": "sync.started", "files": N}
+     {"type": "sync.progress", "indexed": N, "total": N}
+     {"type": "sync.done", "total": N, "timestamp": ISO}
+4. Em api/routers/knowledge.py, adicione:
+   GET /events/knowledge/sync — SSE endpoint que consome sync_events queue
+   Formato: "data: {json}\n\n"
+5. Registre no lifespan do agent_os.py:
+   - startup: await knowledge_indexer.load(recreate=False)
+   - startup: vault_watcher.start()
+   - shutdown: vault_watcher.stop()
+6. Testes em tests/test_vault.py:
+   - Criar arquivo .md no vault → evento de reindexação disparado
+   - Modificar arquivo → reindexado após 2s de debounce
+   - Deletar arquivo → removido do índice
+   - Busca semântica retorna resultados após indexação
+ 
+Prompt 6 — Integração e validação final
+Cole no Cursor Agent Mode:
+ 
+Todos os 5 prompts anteriores foram concluídos.
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer ação.
+TAREFA: Integrar tudo, validar e garantir que a Fase 1 funciona de ponta a ponta.
+1. Atualize agent_os.py com o lifespan completo:
+   @asynccontextmanager
+   async def lifespan(app: FastAPI):
+       # Ordem importa — migrations antes de tudo
+       await run_alembic_migrations()
+       await startup_recovery()         # tarefas orphãs
+       await task_queue.start_workers(n=3)
+       await knowledge_indexer.load(recreate=False)
+       vault_watcher.start()
+       yield
+       vault_watcher.stop()
+       await task_queue.stop_workers()
+2. Registre todos os routers:
+   app.include_router(auth_router)
+   app.include_router(tasks_router)
+   app.include_router(knowledge_router)
+   app.include_router(users_router)
+3. Adicione endpoint de health check:
+   GET /health → {"status": "ok", "vault_indexed": N, "queue_size": N}
+4. Crie um script de validação scripts/validate_phase1.py que:
+   a. Verifica que workspace.db existe e tem todas as tabelas
+   b. Cria usuário de teste, faz login, verifica JWT
+   c. Cria uma tarefa de teste e verifica que entra na fila
+   d. Verifica que o vault watcher está rodando
+   e. Faz uma busca semântica simples e verifica resultado
+   f. Imprime OK ou FALHOU para cada verificação
+5. Rode o script:
+   uv run scripts/validate_phase1.py
+6. Rode os testes:
+   uv run pytest tests/ -v
+7. Se tudo passar, faça um commit:
+   git add -A
+   git commit -m "Fase 1 completa: auth, banco, fila async, watcher vault"
+Critérios de aceite da Fase 1:
+- fastapi dev agent_os.py sobe sem erros
+- GET /health retorna 200
+- Login funciona e retorna JWT válido
+- Request sem auth retorna 401
+- Criar tarefa persiste no banco e aparece na fila
+- Modificar .md no vault dispara reindexação em até 3s
+- uv run pytest passa com 0 falhas
+ 
+Agent Workspace Platform  ·  Fase 1 — Fundação Crítica  ·  Março 2026
+Execute os 6 prompts sequencialmente no Cursor Agent Mode

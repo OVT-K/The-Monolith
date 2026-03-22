@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Monolith - Visão Geral</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&amp;family=Inter:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "error-dim": "#bb5551",
+                        "surface-container-high": "#1f2020",
+                        "surface-tint": "#b0c6ff",
+                        "on-tertiary-fixed": "#384b00",
+                        "on-surface-variant": "#acabaa",
+                        "on-primary": "#003c8e",
+                        "tertiary": "#f3ffcd",
+                        "primary-fixed-dim": "#c5d4ff",
+                        "surface-container-lowest": "#000000",
+                        "background": "#0e0e0e",
+                        "on-tertiary": "#4f6700",
+                        "inverse-primary": "#0059cb",
+                        "on-surface": "#e7e5e4",
+                        "inverse-surface": "#fcf9f8",
+                        "surface-dim": "#0e0e0e",
+                        "primary-container": "#00429b",
+                        "tertiary-fixed-dim": "#b9ef00",
+                        "tertiary-dim": "#b9ef00",
+                        "primary-fixed": "#d9e2ff",
+                        "surface": "#0e0e0e",
+                        "error": "#ee7d77",
+                        "on-secondary-fixed": "#403f3f",
+                        "inverse-on-surface": "#565555",
+                        "secondary-fixed-dim": "#d6d4d3",
+                        "surface-container": "#191a1a",
+                        "on-secondary-fixed-variant": "#5c5b5b",
+                        "secondary": "#9f9d9d",
+                        "on-tertiary-fixed-variant": "#506900",
+                        "secondary-dim": "#9f9d9d",
+                        "primary": "#b0c6ff",
+                        "surface-container-low": "#131313",
+                        "on-background": "#e7e5e4",
+                        "surface-container-highest": "#252626",
+                        "outline": "#767575",
+                        "secondary-fixed": "#e5e2e1",
+                        "secondary-container": "#3c3b3b",
+                        "on-secondary": "#202020",
+                        "on-primary-fixed-variant": "#0055c4",
+                        "tertiary-fixed": "#c5fe00",
+                        "on-primary-fixed": "#003b8c",
+                        "on-error-container": "#ff9993",
+                        "outline-variant": "#484848",
+                        "surface-bright": "#2c2c2c",
+                        "surface-variant": "#252626",
+                        "primary-dim": "#9bb8ff",
+                        "error-container": "#7f2927",
+                        "tertiary-container": "#c5fe00",
+                        "on-tertiary-container": "#485e00",
+                        "on-secondary-container": "#c1bfbe",
+                        "on-primary-container": "#bfd0ff",
+                        "on-error": "#490106"
+                    },
+                    fontFamily: {
+                        "headline": ["Space Grotesk"],
+                        "body": ["Inter"],
+                        "label": ["Inter"]
+                    },
+                    borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" },
+                },
+            },
+        }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .bloom-lime {
+            filter: drop-shadow(0 0 4px #c5fe0066);
+        }
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+    </style>
+</head>
+<body class="bg-background text-on-surface font-body selection:bg-tertiary-fixed selection:text-on-tertiary-fixed">
+<!-- SideNavBar -->
+<aside class="h-screen w-64 fixed left-0 top-0 overflow-y-auto bg-[#131313] flex flex-col py-6 z-50">
+<div class="px-6 mb-8">
+<h1 class="text-2xl font-bold tracking-tighter text-[#e7e5e4] font-['Space_Grotesk']">Monolith</h1>
+<p class="font-['Space_Grotesk'] tracking-tight text-[11px] text-primary opacity-60 uppercase">Agent Orchestration</p>
+</div>
+<nav class="flex-1 space-y-1">
+<!-- Active Tab: Visão Geral -->
+<a class="flex items-center gap-3 px-4 py-3 text-[#c5fe00] bg-[#c5fe001a] border-r-2 border-[#c5fe00] transition-all duration-200" href="#">
+<span class="material-symbols-outlined" data-icon="grid_view">grid_view</span>
+<span class="font-['Space_Grotesk'] tracking-tight">Visão Geral</span>
+</a>
+<!-- Inactive Tabs -->
+<a class="flex items-center gap-3 px-4 py-3 text-[#e7e5e4] opacity-70 hover:opacity-100 transition-all hover:bg-[#1f2020]" href="#">
+<span class="material-symbols-outlined" data-icon="insert_chart">insert_chart</span>
+<span class="font-['Space_Grotesk'] tracking-tight">Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-[#e7e5e4] opacity-70 hover:opacity-100 transition-all hover:bg-[#1f2020]" href="#">
+<span class="material-symbols-outlined" data-icon="smart_toy">smart_toy</span>
+<span class="font-['Space_Grotesk'] tracking-tight">Agentes</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-[#e7e5e4] opacity-70 hover:opacity-100 transition-all hover:bg-[#1f2020]" href="#">
+<span class="material-symbols-outlined" data-icon="account_tree">account_tree</span>
+<span class="font-['Space_Grotesk'] tracking-tight">Workflows</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-[#e7e5e4] opacity-70 hover:opacity-100 transition-all hover:bg-[#1f2020]" href="#">
+<span class="material-symbols-outlined" data-icon="folder_open">folder_open</span>
+<span class="font-['Space_Grotesk'] tracking-tight">Projetos</span>
+</a>
+</nav>
+<div class="px-4 mt-auto space-y-4">
+<button class="w-full py-3 bg-tertiary-fixed text-on-tertiary-fixed font-headline font-bold rounded-lg flex items-center justify-center gap-2 hover:opacity-90 transition-all active:scale-[0.98]">
+<span class="material-symbols-outlined text-sm" data-icon="add">add</span>
+                New Agent
+            </button>
+<div class="pt-4 space-y-1 border-t border-outline-variant/20">
+<a class="flex items-center gap-3 px-4 py-2 text-[#e7e5e4] opacity-70 hover:opacity-100 transition-all" href="#">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+<span class="text-sm font-['Space_Grotesk'] tracking-tight">Settings</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-2 text-[#e7e5e4] opacity-70 hover:opacity-100 transition-all" href="#">
+<span class="material-symbols-outlined" data-icon="help_outline">help_outline</span>
+<span class="text-sm font-['Space_Grotesk'] tracking-tight">Support</span>
+</a>
+</div>
+</div>
+</aside>
+<!-- TopNavBar -->
+<header class="fixed top-0 right-0 left-64 h-16 bg-[#0e0e0e]/60 backdrop-blur-md z-40 flex justify-between items-center px-8 border-b border-transparent">
+<div class="flex items-center gap-4 flex-1">
+<div class="relative w-full max-w-md">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-sm" data-icon="search">search</span>
+<input class="bg-surface-container-high border-none rounded-full pl-10 pr-4 py-1.5 text-[11px] font-['Space_Grotesk'] uppercase tracking-widest focus:ring-1 focus:ring-tertiary-fixed w-full placeholder:text-on-surface-variant/50" placeholder="SEARCH ORCHESTRATION..." type="text"/>
+</div>
+</div>
+<div class="flex items-center gap-6">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-tertiary-fixed text-sm bloom-lime" data-icon="sensors">sensors</span>
+<span class="font-headline font-medium uppercase tracking-widest text-[11px] text-tertiary-fixed">System Live</span>
+</div>
+<div class="flex items-center gap-4">
+<button class="text-on-surface-variant hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined" data-icon="notifications">notifications</span>
+</button>
+<div class="h-8 w-8 rounded-full bg-primary-container flex items-center justify-center border border-primary/20">
+<span class="material-symbols-outlined text-primary text-xl" data-icon="account_circle">account_circle</span>
+</div>
+</div>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="ml-64 pt-24 px-8 pb-12 min-h-screen">
+<!-- Hero: Global Health -->
+<section class="mb-10 flex flex-col md:flex-row gap-6 items-end justify-between">
+<div class="space-y-1">
+<p class="font-headline font-medium uppercase tracking-[0.2em] text-xs text-primary/60">System Observer</p>
+<h2 class="text-5xl font-headline font-bold tracking-tighter">Global Node Status</h2>
+</div>
+<div class="flex items-center gap-8 bg-surface-container-low p-6 rounded-xl border border-outline-variant/10">
+<div class="text-right">
+<p class="text-[10px] font-headline uppercase tracking-widest text-on-surface-variant">System Health</p>
+<p class="text-2xl font-headline font-bold text-tertiary-fixed">99.98%</p>
+</div>
+<div class="h-12 w-[1px] bg-outline-variant/30"></div>
+<div class="flex flex-col gap-1">
+<div class="flex gap-1">
+<div class="w-1.5 h-6 bg-tertiary-fixed rounded-full"></div>
+<div class="w-1.5 h-6 bg-tertiary-fixed rounded-full"></div>
+<div class="w-1.5 h-6 bg-tertiary-fixed rounded-full"></div>
+<div class="w-1.5 h-6 bg-tertiary-fixed rounded-full"></div>
+<div class="w-1.5 h-6 bg-tertiary-fixed/40 rounded-full"></div>
+</div>
+<span class="text-[9px] font-headline text-on-surface-variant/60 uppercase text-center">Load Factor</span>
+</div>
+</div>
+</section>
+<!-- Bento Grid Layout -->
+<div class="grid grid-cols-12 gap-6">
+<!-- Summary Stats -->
+<div class="col-span-12 lg:col-span-4 grid grid-cols-1 gap-6">
+<div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover:border-outline-variant/20 transition-all group">
+<div class="flex justify-between items-start mb-4">
+<span class="material-symbols-outlined text-tertiary-fixed bg-tertiary-fixed/10 p-2 rounded-lg" data-icon="bolt">bolt</span>
+<span class="text-[10px] font-headline text-tertiary-fixed font-bold tracking-widest uppercase">Live Now</span>
+</div>
+<p class="text-[11px] font-headline uppercase tracking-widest text-on-surface-variant mb-1">Active Agents</p>
+<div class="flex items-baseline gap-2">
+<h3 class="text-4xl font-headline font-bold text-on-surface">1,284</h3>
+<span class="text-tertiary-fixed text-xs font-headline">+12.4%</span>
+</div>
+</div>
+<div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover:border-outline-variant/20 transition-all">
+<div class="flex justify-between items-start mb-4">
+<span class="material-symbols-outlined text-primary bg-primary/10 p-2 rounded-lg" data-icon="task_alt">task_alt</span>
+<span class="text-[10px] font-headline text-on-surface-variant font-bold tracking-widest uppercase">24H Window</span>
+</div>
+<p class="text-[11px] font-headline uppercase tracking-widest text-on-surface-variant mb-1">Tasks Processed</p>
+<div class="flex items-baseline gap-2">
+<h3 class="text-4xl font-headline font-bold text-on-surface">42.8k</h3>
+<span class="text-on-surface-variant/40 text-xs font-headline">Target: 50k</span>
+</div>
+<div class="mt-4 h-1 w-full bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-primary w-[85%]"></div>
+</div>
+</div>
+<div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover:border-outline-variant/20 transition-all">
+<div class="flex justify-between items-start mb-4">
+<span class="material-symbols-outlined text-on-surface-variant bg-surface-container-highest p-2 rounded-lg" data-icon="speed">speed</span>
+<span class="text-[10px] font-headline text-on-surface-variant font-bold tracking-widest uppercase">Network</span>
+</div>
+<p class="text-[11px] font-headline uppercase tracking-widest text-on-surface-variant mb-1">Avg. Latency</p>
+<div class="flex items-baseline gap-2">
+<h3 class="text-4xl font-headline font-bold text-on-surface">184ms</h3>
+<span class="text-error text-xs font-headline">+4ms</span>
+</div>
+</div>
+</div>
+<!-- World Map / Network Visualization -->
+<div class="col-span-12 lg:col-span-8 bg-surface-container-low rounded-xl border border-outline-variant/5 overflow-hidden relative min-h-[400px]">
+<div class="absolute inset-0 opacity-40 mix-blend-screen overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Dark abstract world map with glowing nodes and data lines" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBEX_SrUqrZ-JD_5UE5jnubKUZO6vVnMxFJMMrRaN6ggMH1Ov0d_7s7o8Xw6Wb4Cv7cCjnuQiPFUxAoDSa2PKDoEP560nWXqSNIMjz1xy1Yh64xTX_LX-vP6nGc-_7RLpT1fkJSRAdfj1-Sy0_bZz-ZOHR3UWViW33SVXmTJKLt8hjYE6HkNOT-7z_hJyg8nVu-4BRBZ1u8y6ANqkvacCEEkU0Bc3ygUTQy6Rd7B60DMmyvDcUsvgW3je3EqRYuihpX5d7-W2PBsSI"/>
+</div>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-low via-transparent to-transparent"></div>
+<div class="relative p-8 flex flex-col h-full">
+<div class="flex justify-between items-center mb-auto">
+<div>
+<h4 class="font-headline font-bold text-xl">Global Distribution</h4>
+<p class="text-xs text-on-surface-variant uppercase tracking-widest">Node concentration per region</p>
+</div>
+<div class="flex gap-2">
+<span class="flex items-center gap-1.5 px-3 py-1 bg-background/80 backdrop-blur rounded-full text-[10px] font-headline border border-outline-variant/20 uppercase tracking-widest text-tertiary-fixed">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary-fixed animate-pulse"></span>
+                                NA-EAST-1: ACTIVE
+                            </span>
+<span class="flex items-center gap-1.5 px-3 py-1 bg-background/80 backdrop-blur rounded-full text-[10px] font-headline border border-outline-variant/20 uppercase tracking-widest text-on-surface">
+<span class="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
+                                EU-WEST-2: ACTIVE
+                            </span>
+</div>
+</div>
+<!-- Overlaying Node Data -->
+<div class="flex gap-4 mt-auto">
+<div class="bg-background/60 backdrop-blur-md p-4 rounded-lg border border-outline-variant/20 flex-1">
+<p class="text-[9px] uppercase tracking-tighter text-on-surface-variant mb-1">Primary Gateway</p>
+<p class="font-headline font-medium text-sm">REYKJAVIK_G2</p>
+<p class="text-[10px] text-tertiary-fixed">STABLE - 14ms</p>
+</div>
+<div class="bg-background/60 backdrop-blur-md p-4 rounded-lg border border-outline-variant/20 flex-1">
+<p class="text-[9px] uppercase tracking-tighter text-on-surface-variant mb-1">Encryption Protocol</p>
+<p class="font-headline font-medium text-sm">AES-X-512</p>
+<p class="text-[10px] text-primary">QUANTUM-SECURE</p>
+</div>
+<div class="bg-background/60 backdrop-blur-md p-4 rounded-lg border border-outline-variant/20 flex-1">
+<p class="text-[9px] uppercase tracking-tighter text-on-surface-variant mb-1">Active Clusters</p>
+<p class="font-headline font-medium text-sm">42 NODES</p>
+<p class="text-[10px] text-on-surface-variant">AUTO-SCALING</p>
+</div>
+</div>
+</div>
+</div>
+<!-- Recent Activities Feed -->
+<div class="col-span-12 bg-surface-container-low rounded-xl border border-outline-variant/5 flex flex-col">
+<div class="p-6 border-b border-outline-variant/10 flex justify-between items-center">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-on-surface-variant" data-icon="terminal">terminal</span>
+<h4 class="font-headline font-bold text-lg tracking-tight">Real-time Activity Stream</h4>
+</div>
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-2 px-3 py-1 bg-surface-container-highest rounded-md text-[10px] font-headline uppercase tracking-widest text-on-surface-variant">
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed shadow-[0_0_8px_#c5fe00]"></span>
+                            Live Monitoring
+                        </div>
+<button class="text-on-surface-variant hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined text-sm" data-icon="filter_list">filter_list</span>
+</button>
+</div>
+</div>
+<div class="divide-y divide-outline-variant/10">
+<!-- Log Item 1 -->
+<div class="px-6 py-4 flex items-center gap-6 hover:bg-surface-container-high transition-colors group">
+<span class="text-[10px] font-mono text-on-surface-variant/40 whitespace-nowrap">14:22:01.04</span>
+<div class="flex items-center gap-2 px-2 py-0.5 bg-tertiary-fixed/10 rounded border border-tertiary-fixed/20 text-[10px] font-headline font-bold text-tertiary-fixed uppercase">
+                            Research
+                        </div>
+<p class="text-sm font-body text-on-surface truncate flex-1">
+                            Agent <span class="text-primary font-bold">SYBIL-7</span> initiated deep-crawl on repository <span class="font-mono text-tertiary-fixed/80">gh://main/orch-core</span>
+</p>
+<span class="material-symbols-outlined text-on-surface-variant/0 group-hover:text-on-surface-variant/100 transition-opacity cursor-pointer" data-icon="open_in_new">open_in_new</span>
+</div>
+<!-- Log Item 2 -->
+<div class="px-6 py-4 flex items-center gap-6 hover:bg-surface-container-high transition-colors group">
+<span class="text-[10px] font-mono text-on-surface-variant/40 whitespace-nowrap">14:21:58.12</span>
+<div class="flex items-center gap-2 px-2 py-0.5 bg-primary/10 rounded border border-primary/20 text-[10px] font-headline font-bold text-primary uppercase">
+                            Execution
+                        </div>
+<p class="text-sm font-body text-on-surface truncate flex-1">
+                            Workflow <span class="text-primary font-bold">DATA_REFINERY_V2</span> successfully moved 4.2GB to cold storage.
+                        </p>
+<span class="material-symbols-outlined text-on-surface-variant/0 group-hover:text-on-surface-variant/100 transition-opacity cursor-pointer" data-icon="open_in_new">open_in_new</span>
+</div>
+<!-- Log Item 3 -->
+<div class="px-6 py-4 flex items-center gap-6 hover:bg-surface-container-high transition-colors group">
+<span class="text-[10px] font-mono text-on-surface-variant/40 whitespace-nowrap">14:21:44.90</span>
+<div class="flex items-center gap-2 px-2 py-0.5 bg-error/10 rounded border border-error/20 text-[10px] font-headline font-bold text-error uppercase">
+                            Exception
+                        </div>
+<p class="text-sm font-body text-on-surface truncate flex-1">
+                            Node <span class="text-error font-bold">FR-PAR-01</span> reported thermal throttling. Shifting 15% load to <span class="font-mono">UK-LON-04</span>.
+                        </p>
+<span class="material-symbols-outlined text-on-surface-variant/0 group-hover:text-on-surface-variant/100 transition-opacity cursor-pointer" data-icon="open_in_new">open_in_new</span>
+</div>
+<!-- Log Item 4 -->
+<div class="px-6 py-4 flex items-center gap-6 hover:bg-surface-container-high transition-colors group">
+<span class="text-[10px] font-mono text-on-surface-variant/40 whitespace-nowrap">14:21:30.01</span>
+<div class="flex items-center gap-2 px-2 py-0.5 bg-tertiary-fixed/10 rounded border border-tertiary-fixed/20 text-[10px] font-headline font-bold text-tertiary-fixed uppercase">
+                            Security
+                        </div>
+<p class="text-sm font-body text-on-surface truncate flex-1">
+                            Identity Verification completed for <span class="font-bold">Admin::Orchestrator_Alpha</span>. Access granted to logic cores.
+                        </p>
+<span class="material-symbols-outlined text-on-surface-variant/0 group-hover:text-on-surface-variant/100 transition-opacity cursor-pointer" data-icon="open_in_new">open_in_new</span>
+</div>
+</div>
+<div class="p-4 bg-surface-container-highest/30 text-center">
+<button class="text-[11px] font-headline font-bold uppercase tracking-[0.2em] text-on-surface-variant hover:text-on-surface transition-colors">
+                        Expand full log history
+                    </button>
+</div>
+</div>
+</div>
+</main>
+<!-- Floating System Status (Bottom Right) -->
+<div class="fixed bottom-8 right-8 z-50 flex flex-col gap-2 items-end">
+<div class="flex items-center gap-4 bg-background/80 backdrop-blur-xl p-3 px-6 rounded-full border border-tertiary-fixed/20 shadow-2xl">
+<div class="flex -space-x-2">
+<div class="w-6 h-6 rounded-full bg-primary-container border border-background flex items-center justify-center">
+<span class="material-symbols-outlined text-[10px]" data-icon="memory">memory</span>
+</div>
+<div class="w-6 h-6 rounded-full bg-secondary-container border border-background flex items-center justify-center">
+<span class="material-symbols-outlined text-[10px]" data-icon="hub">hub</span>
+</div>
+<div class="w-6 h-6 rounded-full bg-tertiary-container border border-background flex items-center justify-center">
+<span class="material-symbols-outlined text-[10px] text-on-tertiary-container" data-icon="bolt">bolt</span>
+</div>
+</div>
+<div class="h-4 w-[1px] bg-outline-variant/30"></div>
+<span class="text-[10px] font-headline font-bold uppercase tracking-widest text-on-surface">Orchestration Active</span>
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed bloom-lime"></span>
+</div>
+</div>
+</body></html>

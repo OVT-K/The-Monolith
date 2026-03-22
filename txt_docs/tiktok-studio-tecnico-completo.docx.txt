@@ -1,0 +1,1371 @@
+Agent Workspace Platform
+Modulo TikTok Studio
+Documento Tecnico Completo — Agentes, Skills, Tools e Integracao com a Plataforma
+
+Marco 2026  —  10 agentes  |  7 tools  |  8 skills
+Pre-requisito: plataforma de orquestracao com Fases 1-3 implementadas
+
+
+Sumario
+
+
+1. Visao Geral
+Pipeline de producao de conteudo TikTok ponta a ponta, orquestrado por 10 agentes de IA. Integra-se com a plataforma existente usando os mesmos padroes: factory pattern, vault como source of truth, SSE para atualizacoes em tempo real e APScheduler para execucoes recorrentes.
+
+1.1 Os 10 agentes e suas responsabilidades
+
+1.2 Integracao com a plataforma existente
+Todos os agentes seguem exatamente o padrao create_{nome}_agent() com Groq primario e Gemini fallback — identico aos agentes base da plataforma.
+
+
+2. Estrutura do Vault
+Toda a producao de conteudo e persistida no vault Obsidian. Cada etapa do pipeline cria ou consome arquivos .md em pastas especificas.
+
+# Estrutura do vault para o modulo TikTok
+# Criar com: mkdir -p vault/tiktok/{config,tendencias,concorrentes,ideias,roteiros,briefs,postagens,publicados,performance,aprendizados,videos}
+
+vault/tiktok/
+├── config/
+│   ├── channel.md         # perfil do canal: niche, tom, restricoes
+│   ├── competitors.md     # lista de @concorrentes a monitorar
+│   ├── benchmarks.md      # metas de performance por metrica
+│   └── analytics.md       # dados de audiencia: horarios, demografico
+├── tendencias/            # output do TrendScoutAgent
+│   └── YYYY-MM-DD.md
+├── concorrentes/          # output do CompetitorSpyAgent
+│   └── YYYY-MM-DD.md
+├── ideias/
+│   └── aprovadas.md       # temas com GO do IdeaValidatorAgent
+├── roteiros/              # output do ScriptWriterAgent
+│   ├── {slug}.md          # roteiro bruto
+│   └── {slug}-aprovado.md # roteiro aprovado pelo Validator
+├── briefs/                # output do ProductionDirectorAgent
+│   └── {slug}-brief.md
+├── postagens/             # output do CaptionSEOAgent
+│   └── {slug}-meta.md     # legenda, hashtags, horario
+├── videos/                # arquivos de video prontos para postar
+│   └── {slug}.mp4
+├── publicados/            # registro de publicacoes
+│   └── {slug}.md          # post_id, URL, data, score final
+├── performance/           # output do PerformanceAnalystAgent
+│   ├── {slug}-1h.md
+│   ├── {slug}-24h.md
+│   ├── {slug}-72h.md
+│   └── {slug}-7d.md
+├── aprendizados/          # output do LearningLoopAgent
+│   └── semana-{N}.md
+└── briefings/             # briefing para proximo ciclo
+    └── semana-{N}.md
+
+2.1 Arquivos de configuracao do canal (criar manualmente)
+vault/tiktok/config/channel.md
+---
+niche: desenvolvimento de software / Python / IA
+idioma: portugues-br
+tom: direto, tecnico mas acessivel, sem jargao desnecessario
+formato_preferido: tutoriais rapidos 45-60s, comparacoes, dicas
+restricoes: sem politica, sem controversia, sem clickbait
+publico_alvo: devs intermediarios, estudantes de programacao
+---
+vault/tiktok/config/benchmarks.md
+---
+meta_retencao: 5%
+meta_views_7d: 5000
+meta_like_rate: 3%
+meta_seguidores_mes: 500
+---
+
+Atualizado automaticamente pelo LearningLoopAgent.
+
+
+3. Codigo dos Agentes
+Todos os arquivos vao em agents/tiktok/. Criar a pasta com __init__.py vazio.
+
+3.1 TrendScout Agent
+# agents/tiktok/trend_scout_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from agno.tools.duckduckgo import DuckDuckGoTools
+from agno.tools.website import WebsiteTools
+from tools.tiktok.vault_reader_tool import VaultReaderTool
+from tools.tiktok.vault_writer_tool import VaultWriterTool
+
+
+def create_trend_scout_agent() -> Agent:
+    """
+    TrendScout Agent — detecta tendencias no TikTok para um niche definido.
+    Roda diariamente as 7h via APScheduler.
+    Output salvo em vault/tiktok/tendencias/YYYY-MM-DD.md
+    """
+    return Agent(
+        name="TrendScoutAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[
+            DuckDuckGoTools(),
+            WebsiteTools(),
+            VaultReaderTool(),
+            VaultWriterTool(),
+        ],
+        instructions=_load_skill("tiktok_trends") + """
+
+## Tarefa
+Detectar tendencias emergentes no TikTok para o niche definido.
+
+## Processo
+1. Ler vault/tiktok/config/channel.md para entender o niche do canal
+2. Pesquisar tendencias atuais no TikTok com DuckDuckGo:
+   - Buscar: "tiktok trending {niche} {mes_atual}"
+   - Buscar: "tiktok viral {niche} semana"
+3. Buscar audios e sons em alta no niche
+4. Para cada tema encontrado, calcular score (0-100):
+   - Velocidade de crescimento (40%)
+   - Volume de posts (30%)
+   - Janela de oportunidade em horas (30%)
+5. Salvar resultado em vault/tiktok/tendencias/YYYY-MM-DD.md
+
+## Formato de output
+Salvar SEMPRE no vault com frontmatter:
+---
+date: {hoje}
+type: tendencias
+agente: TrendScoutAgent
+niche: {niche}
+---
+
+Lista rankeada com: tema, score, janela_horas, justificativa (1 linha)
+""",
+        markdown=True,
+        show_tool_calls=True,
+    )
+
+
+def _load_skill(skill_name: str) -> str:
+    """Carrega skill do vault/_config/skills/."""
+    import os
+    vault_path = os.getenv("VAULT_PATH", "./vault")
+    skill_file = f"{vault_path}/_config/skills/{skill_name}.md"
+    if os.path.exists(skill_file):
+        with open(skill_file) as f:
+            return f.read()
+    return ""
+
+3.2 CompetitorSpy Agent
+# agents/tiktok/competitor_spy_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from agno.tools.duckduckgo import DuckDuckGoTools
+from agno.tools.website import WebsiteTools
+from tools.tiktok.vault_reader_tool import VaultReaderTool
+from tools.tiktok.vault_writer_tool import VaultWriterTool
+
+
+def create_competitor_spy_agent() -> Agent:
+    """
+    CompetitorSpy Agent — analisa concorrentes no niche.
+    Roda 3x por semana (seg/qua/sex).
+    Output salvo em vault/tiktok/concorrentes/YYYY-MM-DD.md
+    """
+    return Agent(
+        name="CompetitorSpyAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[DuckDuckGoTools(), WebsiteTools(), VaultReaderTool(), VaultWriterTool()],
+        instructions=_load_skill("competitor_analysis") + """
+
+## Tarefa
+Analisar os principais concorrentes no TikTok do niche do canal.
+
+## Processo
+1. Ler vault/tiktok/config/competitors.md — lista de @concorrentes
+2. Para cada concorrente (max 8):
+   - Buscar ultimos 5 videos postados
+   - Identificar: hook usado, duracao, formato, CTA
+   - Estimar performance (views, comentarios vistos)
+3. Identificar gaps: temas nao cobertos pelos concorrentes
+4. Listar os 3 hooks mais usados com alta performance
+5. Salvar analise em vault/tiktok/concorrentes/YYYY-MM-DD.md
+
+## Output obrigatorio
+Para cada concorrente: {canal}, {ultimo_post}, {hook_tipo}, {estimativa_views}
+Gaps identificados: lista de temas com oportunidade
+Hooks que funcionam: lista com exemplos reais
+""",
+        markdown=True,
+    )
+
+3.3 IdeaValidator Agent
+# agents/tiktok/idea_validator_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.tiktok.vault_reader_tool import VaultReaderTool
+from tools.tiktok.vault_writer_tool import VaultWriterTool
+from tools.tiktok.rice_calculator_tool import RiceCalculatorTool
+
+
+def create_idea_validator_agent() -> Agent:
+    """
+    IdeaValidator Agent — decide GO/NO-GO por tema.
+    Roda apos cada execucao do TrendScout.
+    Output: lista de ideias aprovadas em vault/tiktok/ideias/aprovadas.md
+    """
+    return Agent(
+        name="IdeaValidatorAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[VaultReaderTool(), VaultWriterTool(), RiceCalculatorTool()],
+        instructions=_load_skill("rice_scoring") + _load_skill("tiktok_fit") + """
+
+## Tarefa
+Avaliar as tendencias identificadas e decidir quais valem producao.
+
+## Criterios de avaliacao (score 0-100)
+- Potencial viral: score da tendencia do TrendScout (peso 35%)
+- Fit com o canal: alinhamento com o niche e tom do canal (peso 25%)
+- Saturacao: inversamente proporcional ao volume de posts (peso 20%)
+- Esforco de producao: simplicidade do formato (peso 20%)
+
+## Processo
+1. Ler vault/tiktok/tendencias/ — arquivo mais recente
+2. Ler vault/tiktok/concorrentes/ — arquivo mais recente
+3. Ler vault/tiktok/config/channel.md — perfil e restricoes do canal
+4. Para cada tema: calcular score final com os 4 criterios
+5. GO = score >= 65. NO-GO = score < 65.
+6. Salvar aprovados em vault/tiktok/ideias/aprovadas.md
+7. Criar task no kanban para cada tema aprovado (via TaskCreatorTool)
+
+## Output por tema
+TEMA | SCORE | GO/NO-GO | JUSTIFICATIVA (1 linha) | PRIORIDADE
+""",
+        markdown=True,
+    )
+
+3.4 ScriptWriter Agent
+# agents/tiktok/script_writer_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.tiktok.vault_reader_tool import VaultReaderTool
+from tools.tiktok.vault_writer_tool import VaultWriterTool
+
+
+def create_script_writer_agent() -> Agent:
+    """
+    ScriptWriter Agent — escreve roteiro completo do video.
+    Roda sob demanda apos IdeaValidator dar GO.
+    Output: vault/tiktok/roteiros/{slug}.md
+    """
+    return Agent(
+        name="ScriptWriterAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[VaultReaderTool(), VaultWriterTool()],
+        instructions=_load_skill("content_tiktok") + _load_skill("hook_library") + _load_skill("storytelling") + """
+
+## Tarefa
+Escrever roteiro completo para um video TikTok.
+
+## Estrutura OBRIGATORIA do roteiro
+
+### HOOK (0-3 segundos)
+- Deve prender atencao imediata
+- Tipos: pergunta direta, dado chocante, erro comum, promessa clara
+- MAX 15 palavras faladas
+- Escrever 3 variantes de hook — o validador escolhe a melhor
+
+### CORPO (3s ate fim)
+- Estrutura: problema -> contexto -> solucao -> demonstracao
+- Cada "cena" = 5-10 segundos
+- Indicar pausa de retencao no segundo 8-12
+- Para videos de 45-60s: max 6 cenas
+
+### CTA (ultimos 5 segundos)
+- 1 acao clara: seguir, comentar X, salvar, link na bio
+- Nunca mais de 1 CTA por video
+
+## Formato de output
+frontmatter com: tema, duracao_alvo, hook_tipo, cenas_count
+Roteiro linha a linha com indicacoes de cena em [colchetes]
+Ao final: 3 variantes de hook rankeadas
+""",
+        markdown=True,
+    )
+
+3.5 ScriptValidator Agent
+# agents/tiktok/script_validator_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.tiktok.vault_reader_tool import VaultReaderTool
+from tools.tiktok.vault_writer_tool import VaultWriterTool
+
+
+def create_script_validator_agent() -> Agent:
+    """
+    ScriptValidator Agent — revisa roteiro com checklist rigoroso.
+    Aprova ou devolve com feedback especifico.
+    """
+    return Agent(
+        name="ScriptValidatorAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[VaultReaderTool(), VaultWriterTool()],
+        instructions=_load_skill("script_checklist") + _load_skill("retention_tactics") + """
+
+## Tarefa
+Revisar o roteiro recebido e aprovar ou devolver com feedback.
+
+## Checklist de validacao (TODOS os itens devem passar)
+
+### Hook (0-3s)
+[ ] Hook esta nos 3 primeiros segundos? (nao pode comecar com "ola, hoje vou...")
+[ ] Hook tem max 15 palavras?
+[ ] Hook usa um dos tipos validados: pergunta/dado/erro/promessa?
+
+### Retencao
+[ ] Tem pausa de retencao entre segundo 8-12?
+[ ] Nao ha longos blocos de texto sem acao visual?
+[ ] Duracao estimada esta entre 30s e 90s?
+
+### CTA
+[ ] Tem exatamente 1 CTA?
+[ ] CTA esta nos ultimos 5 segundos?
+[ ] CTA e claro e especifico?
+
+### Consistencia com o canal
+[ ] Tom esta alinhado com vault/tiktok/config/channel.md?
+[ ] Niche esta correto?
+
+## Output
+Se TODOS os itens passam: "APROVADO" + roteiro final selecionado
+Se algum falha: "REVISAR" + lista especifica dos problemas + roteiro corrigido
+Salvar versao final em vault/tiktok/roteiros/{slug}-aprovado.md
+""",
+        markdown=True,
+    )
+
+3.6 ProductionDirector Agent
+# agents/tiktok/production_director_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from agno.tools.duckduckgo import DuckDuckGoTools
+from tools.tiktok.vault_reader_tool import VaultReaderTool
+from tools.tiktok.vault_writer_tool import VaultWriterTool
+
+
+def create_production_director_agent() -> Agent:
+    """
+    ProductionDirector Agent — transforma roteiro em brief de producao.
+    Output: vault/tiktok/briefs/{slug}-brief.md
+    """
+    return Agent(
+        name="ProductionDirectorAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[DuckDuckGoTools(), VaultReaderTool(), VaultWriterTool()],
+        instructions=_load_skill("tiktok_production") + _load_skill("visual_direction") + """
+
+## Tarefa
+Criar brief de producao detalhado a partir do roteiro aprovado.
+
+## Seccoes do brief
+
+### Setup de gravacao
+- Enquadramento: vertical 9:16 obrigatorio, sugestao de distancia
+- Iluminacao: natural / ring light / softbox — especificar
+- Plano de fundo: limpo / contextual / especifico
+
+### Lista de props
+- Itens fisicos necessarios por cena
+- Alternativas acessiveis se prop especifico nao disponivel
+
+### Audio e musica
+- Buscar no DuckDuckGo: "tiktok trending sound {niche} {mes}"
+- Sugerir 3 opcoes de audio: 1 trending + 1 evergreen + 1 sem musica
+- Indicar ponto de sincronia do audio com o roteiro
+
+### Referencias visuais
+- Estilo visual sugerido para cada cena
+- Referencia de videos similares bem-sucedidos (buscar no DuckDuckGo)
+
+## Output
+Brief completo salvo em vault/tiktok/briefs/{slug}-brief.md
+Inclui estimativa de tempo de gravacao e edicao
+""",
+        markdown=True,
+    )
+
+3.7 CaptionSEO Agent
+# agents/tiktok/caption_seo_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from agno.tools.duckduckgo import DuckDuckGoTools
+from tools.tiktok.vault_reader_tool import VaultReaderTool
+from tools.tiktok.vault_writer_tool import VaultWriterTool
+from tools.tiktok.posting_time_tool import PostingTimeTool
+
+
+def create_caption_seo_agent() -> Agent:
+    """
+    CaptionSEO Agent — cria legenda, hashtags e calcula horario ideal.
+    Output: vault/tiktok/postagens/{slug}-meta.md
+    """
+    return Agent(
+        name="CaptionSEOAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[DuckDuckGoTools(), VaultReaderTool(), VaultWriterTool(), PostingTimeTool()],
+        instructions=_load_skill("tiktok_seo") + _load_skill("hashtag_strategy") + """
+
+## Tarefa
+Criar todos os metadados de distribuicao do video.
+
+## Legenda
+- Max 150 caracteres (TikTok exibe apenas primeiras 2-3 linhas)
+- Primeira linha deve ser gancho ou afirmacao forte
+- Incluir 1-2 emojis contextuais (nao decorativos)
+- Terminar com o CTA do roteiro
+
+## Hashtags (total: 8-12)
+- 3 hashtags de niche grande (ex: #python #programacao #dev)
+- 4 hashtags de niche especifico (ex: #fastapi #pythontips)
+- 2 hashtags trending do momento (buscar no DuckDuckGo)
+- 1-2 hashtags de marca do canal
+- NUNCA usar mais de 15 hashtags — algoritmo penaliza
+
+## Texto da capa/thumbnail
+- Max 4 palavras, fonte grande
+- Deve gerar curiosidade ou prometer valor claro
+- Evitar clickbait que nao e cumprido no video
+
+## Horario de postagem
+- Usar PostingTimeTool com historico do canal
+- Considerar timezone da audiencia majoritaria
+- Janelas de melhor performance: verificar vault/tiktok/config/analytics.md
+
+## Output
+Salvar em vault/tiktok/postagens/{slug}-meta.md com todos os campos
+""",
+        markdown=True,
+    )
+
+3.8 PublishOrchestrator Agent
+# agents/tiktok/publish_orchestrator_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.tiktok.tiktok_upload_tool import TikTokUploadTool
+from tools.tiktok.vault_reader_tool import VaultReaderTool
+from tools.tiktok.vault_writer_tool import VaultWriterTool
+from tools.tiktok.slack_notify_tool import SlackNotifyTool
+
+
+def create_publish_orchestrator_agent() -> Agent:
+    """
+    PublishOrchestrator Agent — consolida artefatos e posta no TikTok.
+    Executa no horario calculado pelo CaptionSEO.
+    """
+    return Agent(
+        name="PublishOrchestratorAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[TikTokUploadTool(), VaultReaderTool(), VaultWriterTool(), SlackNotifyTool()],
+        instructions="""
+## Tarefa
+Publicar o video no TikTok usando os metadados preparados.
+
+## Pre-checklist antes de publicar
+[ ] Arquivo de video existe no path especificado
+[ ] Legenda tem max 150 chars
+[ ] Hashtags entre 8-12
+[ ] Horario de postagem confirmado
+
+## Processo
+1. Ler vault/tiktok/postagens/{slug}-meta.md
+2. Verificar que o video existe no path: vault/tiktok/videos/{slug}.mp4
+3. Executar TikTokUploadTool com video + legenda + hashtags
+4. Aguardar confirmacao de upload (max 120s)
+5. Registrar post_id e URL em vault/tiktok/publicados/{slug}.md
+6. Notificar via SlackNotifyTool: "Video publicado: {titulo} | {url}"
+7. Criar task no kanban: "Coletar metricas 1h — {slug}" para PerformanceAnalyst
+
+## Em caso de falha
+- Tentar novamente em 10 minutos (max 3 tentativas)
+- Se falhar 3x: notificar Slack com erro e aguardar intervencao manual
+""",
+        markdown=True,
+    )
+
+3.9 PerformanceAnalyst Agent
+# agents/tiktok/performance_analyst_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.tiktok.tiktok_analytics_tool import TikTokAnalyticsTool
+from tools.tiktok.vault_reader_tool import VaultReaderTool
+from tools.tiktok.vault_writer_tool import VaultWriterTool
+
+
+def create_performance_analyst_agent() -> Agent:
+    """
+    PerformanceAnalyst Agent — coleta e analisa metricas em 4 janelas.
+    Executa em: 1h, 24h, 72h e 7 dias apos publicacao.
+    """
+    return Agent(
+        name="PerformanceAnalystAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[TikTokAnalyticsTool(), VaultReaderTool(), VaultWriterTool()],
+        instructions=_load_skill("tiktok_metrics") + _load_skill("performance_analysis") + """
+
+## Tarefa
+Coletar metricas do video publicado e gerar analise comparativa.
+
+## Metricas a coletar
+- Views totais
+- Taxa de retencao (% assistido)
+- Taxa de conclusao (assistiu ate o fim)
+- Likes, comentarios, compartilhamentos, saves
+- Cliques no perfil
+- Novos seguidores atribuidos
+
+## Analise comparativa
+1. Ler benchmarks em vault/tiktok/config/benchmarks.md
+2. Comparar cada metrica com: media do canal, melhor video, meta
+3. Calcular score de performance (0-100)
+4. Identificar: o que funcionou bem, o que nao funcionou
+
+## Janelas de analise
+A cada execucao, indicar qual janela esta sendo analisada:
+1h: primeiros sinais — principalmente taxa de retencao
+24h: alcance organico inicial
+72h: pico de distribuicao do algoritmo
+7d: performance final consolidada
+
+## Output
+Relatório salvo em vault/tiktok/performance/{slug}-{janela}.md
+Score e insights adicionados em vault/tiktok/publicados/{slug}.md
+""",
+        markdown=True,
+    )
+
+3.10 LearningLoop Agent
+# agents/tiktok/learning_loop_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.tiktok.vault_reader_tool import VaultReaderTool
+from tools.tiktok.vault_writer_tool import VaultWriterTool
+from tools.tiktok.lancedb_search_tool import LanceDBSearchTool
+
+
+def create_learning_loop_agent() -> Agent:
+    """
+    LearningLoop Agent — aprende com a semana e atualiza skills.
+    Roda todo domingo as 22h.
+    Atualiza skills no vault para melhorar proximos ciclos.
+    """
+    return Agent(
+        name="LearningLoopAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[VaultReaderTool(), VaultWriterTool(), LanceDBSearchTool()],
+        instructions=_load_skill("channel_memory") + _load_skill("pattern_detection") + """
+
+## Tarefa
+Analisar a semana completa e atualizar o conhecimento do canal.
+
+## Fontes de dados
+1. vault/tiktok/performance/ — todos os relatorios da semana
+2. vault/tiktok/tendencias/ — tendencias detectadas vs usadas
+3. vault/tiktok/roteiros/ — roteiros produzidos
+4. vault/tiktok/config/benchmarks.md — metas atuais
+
+## Analise a fazer
+
+### Padroes de sucesso
+- Quais tipos de hook geraram mais retencao?
+- Qual duracao teve melhor performance?
+- Qual horario de postagem funcionou melhor?
+- Quais hashtags geraram mais alcance?
+
+### Padroes de fracasso
+- O que correlaciona com baixa retencao?
+- Temas que nao performaram apesar de tendencia alta
+
+### Atualizacoes necessarias
+1. Atualizar vault/_config/skills/hook_library.md com novos hooks validados
+2. Atualizar vault/_config/skills/tiktok_seo.md com hashtags que funcionaram
+3. Atualizar vault/tiktok/config/benchmarks.md com novas metas
+4. Salvar briefing para proximo ciclo em vault/tiktok/briefings/semana-{N}.md
+
+## Output final
+Relatorio semanal em vault/tiktok/aprendizados/semana-{N}.md
+Skills atualizadas (listar quais e o que mudou)
+Top 3 insights para o proximo ciclo
+""",
+        markdown=True,
+    )
+
+3.11 Registro no agent_factory.py
+# agent_factory.py — adicionar entradas do modulo TikTok
+# (adicionar ao dict AGENTS existente)
+
+from agents.tiktok.trend_scout_agent import create_trend_scout_agent
+from agents.tiktok.competitor_spy_agent import create_competitor_spy_agent
+from agents.tiktok.idea_validator_agent import create_idea_validator_agent
+from agents.tiktok.script_writer_agent import create_script_writer_agent
+from agents.tiktok.script_validator_agent import create_script_validator_agent
+from agents.tiktok.production_director_agent import create_production_director_agent
+from agents.tiktok.caption_seo_agent import create_caption_seo_agent
+from agents.tiktok.publish_orchestrator_agent import create_publish_orchestrator_agent
+from agents.tiktok.performance_analyst_agent import create_performance_analyst_agent
+from agents.tiktok.learning_loop_agent import create_learning_loop_agent
+
+# No dict AGENTS existente, adicionar:
+AGENTS_TIKTOK = {
+    "trend_scout": create_trend_scout_agent,
+    "competitor_spy": create_competitor_spy_agent,
+    "idea_validator": create_idea_validator_agent,
+    "script_writer": create_script_writer_agent,
+    "script_validator": create_script_validator_agent,
+    "production_director": create_production_director_agent,
+    "caption_seo": create_caption_seo_agent,
+    "publish_orchestrator": create_publish_orchestrator_agent,
+    "performance_analyst": create_performance_analyst_agent,
+    "learning_loop": create_learning_loop_agent,
+}
+
+AGENTS = {**AGENTS, **AGENTS_TIKTOK}  # merge com agentes existentes
+
+
+4. Codigo das Tools
+Todas em tools/tiktok/. Criar com __init__.py vazio. Instalar dependencias: uv add httpx
+
+4.1 VaultReaderTool
+# tools/tiktok/vault_reader_tool.py
+import os
+from pathlib import Path
+from agno.tools import Toolkit
+
+
+class VaultReaderTool(Toolkit):
+    """Ferramenta para ler notas do vault Obsidian."""
+
+    def __init__(self):
+        super().__init__(name="vault_reader")
+        self.vault_path = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.register(self.read_note)
+        self.register(self.list_notes)
+        self.register(self.read_latest)
+
+    def read_note(self, path: str) -> str:
+        """
+        Le uma nota especifica do vault.
+        Args:
+            path: caminho relativo ao vault. Ex: "tiktok/config/channel.md"
+        Returns:
+            Conteudo da nota ou erro se nao encontrada.
+        """
+        full_path = self.vault_path / path
+        if not full_path.exists():
+            return f"ERRO: nota nao encontrada em {path}"
+        return full_path.read_text(encoding="utf-8")
+
+    def list_notes(self, folder: str) -> str:
+        """
+        Lista notas em uma pasta do vault.
+        Args:
+            folder: pasta relativa ao vault. Ex: "tiktok/tendencias"
+        Returns:
+            Lista de arquivos .md na pasta.
+        """
+        folder_path = self.vault_path / folder
+        if not folder_path.exists():
+            return f"ERRO: pasta {folder} nao existe"
+        files = sorted(folder_path.glob("*.md"), reverse=True)
+        return "\n".join(f.name for f in files) if files else "Pasta vazia"
+
+    def read_latest(self, folder: str) -> str:
+        """
+        Le a nota mais recente de uma pasta (ordenada por nome, desc).
+        Args:
+            folder: pasta do vault. Ex: "tiktok/tendencias"
+        Returns:
+            Conteudo do arquivo mais recente.
+        """
+        folder_path = self.vault_path / folder
+        if not folder_path.exists():
+            return f"ERRO: pasta {folder} nao existe"
+        files = sorted(folder_path.glob("*.md"), reverse=True)
+        if not files:
+            return "Nenhuma nota encontrada"
+        return files[0].read_text(encoding="utf-8")
+
+4.2 VaultWriterTool
+# tools/tiktok/vault_writer_tool.py
+import os
+from datetime import datetime
+from pathlib import Path
+from agno.tools import Toolkit
+
+
+class VaultWriterTool(Toolkit):
+    """Ferramenta para escrever notas no vault Obsidian."""
+
+    def __init__(self):
+        super().__init__(name="vault_writer")
+        self.vault_path = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.register(self.write_note)
+        self.register(self.append_note)
+
+    def write_note(self, path: str, content: str, overwrite: bool = False) -> str:
+        """
+        Escreve uma nota no vault com frontmatter automatico.
+        Args:
+            path: caminho relativo. Ex: "tiktok/tendencias/2026-03-20.md"
+            content: conteudo Markdown da nota
+            overwrite: se True, sobrescreve nota existente
+        Returns:
+            Confirmacao com o path completo salvo.
+        """
+        full_path = self.vault_path / path
+        if full_path.exists() and not overwrite:
+            return f"AVISO: nota ja existe em {path}. Use overwrite=True para sobrescrever."
+        full_path.parent.mkdir(parents=True, exist_ok=True)
+        full_path.write_text(content, encoding="utf-8")
+        return f"Nota salva em: vault/{path}"
+
+    def append_note(self, path: str, content: str) -> str:
+        """
+        Adiciona conteudo ao final de uma nota existente.
+        Args:
+            path: caminho da nota existente
+            content: conteudo a adicionar
+        Returns:
+            Confirmacao.
+        """
+        full_path = self.vault_path / path
+        if not full_path.exists():
+            return self.write_note(path, content)
+        existing = full_path.read_text(encoding="utf-8")
+        full_path.write_text(existing + "\n\n" + content, encoding="utf-8")
+        return f"Conteudo adicionado em: vault/{path}"
+
+4.3 TikTokUploadTool
+# tools/tiktok/tiktok_upload_tool.py
+import os
+import httpx
+from agno.tools import Toolkit
+
+
+class TikTokUploadTool(Toolkit):
+    """
+    Ferramenta para fazer upload e publicar videos no TikTok.
+    Requer: TIKTOK_ACCESS_TOKEN no .env
+    Documentacao: https://developers.tiktok.com/doc/content-posting-api
+    """
+
+    def __init__(self):
+        super().__init__(name="tiktok_upload")
+        self.access_token = os.getenv("TIKTOK_ACCESS_TOKEN")
+        self.base_url = "https://open.tiktokapis.com/v2"
+        self.register(self.upload_video)
+        self.register(self.get_post_status)
+
+    def upload_video(self, video_path: str, caption: str, hashtags: str) -> str:
+        """
+        Faz upload de video e publica no TikTok.
+        Args:
+            video_path: path absoluto do arquivo .mp4
+            caption: legenda do video (max 150 chars)
+            hashtags: hashtags separadas por espaco. Ex: "#python #fastapi"
+        Returns:
+            post_id e URL do video publicado, ou mensagem de erro.
+        """
+        if not self.access_token:
+            return "ERRO: TIKTOK_ACCESS_TOKEN nao configurado no .env"
+
+        if not os.path.exists(video_path):
+            return f"ERRO: arquivo de video nao encontrado em {video_path}"
+
+        full_caption = f"{caption}\n\n{hashtags}"
+        if len(caption) > 150:
+            return f"ERRO: legenda tem {len(caption)} chars (max: 150)"
+
+        # Passo 1: iniciar upload
+        headers = {
+            "Authorization": f"Bearer {self.access_token}",
+            "Content-Type": "application/json"
+        }
+        init_payload = {
+            "post_info": {
+                "title": full_caption,
+                "privacy_level": "PUBLIC_TO_EVERYONE",
+                "disable_duet": False,
+                "disable_comment": False,
+                "disable_stitch": False,
+            },
+            "source_info": {"source": "FILE_UPLOAD", "video_size": os.path.getsize(video_path)}
+        }
+
+        try:
+            with httpx.Client(timeout=60) as client:
+                init_resp = client.post(
+                    f"{self.base_url}/post/publish/video/init/",
+                    json=init_payload, headers=headers
+                )
+                if init_resp.status_code != 200:
+                    return f"ERRO ao iniciar upload: {init_resp.status_code} {init_resp.text}"
+
+                data = init_resp.json().get("data", {})
+                publish_id = data.get("publish_id")
+                upload_url = data.get("upload_url")
+
+                # Passo 2: enviar arquivo
+                with open(video_path, "rb") as f:
+                    upload_resp = client.put(upload_url, content=f.read())
+                if upload_resp.status_code not in (200, 201):
+                    return f"ERRO no upload do arquivo: {upload_resp.status_code}"
+
+                return f"Upload iniciado. publish_id: {publish_id}. Verificar status em 30s."
+
+        except Exception as e:
+            return f"ERRO: {str(e)}"
+
+    def get_post_status(self, publish_id: str) -> str:
+        """
+        Verifica o status de um upload em andamento.
+        Args:
+            publish_id: ID retornado pelo upload_video
+        Returns:
+            Status atual: PROCESSING / PUBLISH_COMPLETE / FAILED
+        """
+        if not self.access_token:
+            return "ERRO: TIKTOK_ACCESS_TOKEN nao configurado"
+        headers = {"Authorization": f"Bearer {self.access_token}"}
+        try:
+            with httpx.Client() as client:
+                resp = client.post(
+                    f"{self.base_url}/post/publish/status/fetch/",
+                    json={"publish_id": publish_id}, headers=headers
+                )
+                data = resp.json().get("data", {})
+                status = data.get("status", "UNKNOWN")
+                post_id = data.get("publicaly_available_post_id", [])
+                if status == "PUBLISH_COMPLETE" and post_id:
+                    return f"PUBLICADO. post_id: {post_id[0]}"
+                return f"Status: {status}"
+        except Exception as e:
+            return f"ERRO: {str(e)}"
+
+4.4 TikTokAnalyticsTool
+# tools/tiktok/tiktok_analytics_tool.py
+import os
+import httpx
+from agno.tools import Toolkit
+
+
+class TikTokAnalyticsTool(Toolkit):
+    """
+    Ferramenta para coletar metricas de videos publicados.
+    Requer: TIKTOK_ACCESS_TOKEN no .env
+    """
+
+    def __init__(self):
+        super().__init__(name="tiktok_analytics")
+        self.access_token = os.getenv("TIKTOK_ACCESS_TOKEN")
+        self.base_url = "https://open.tiktokapis.com/v2"
+        self.register(self.get_video_metrics)
+
+    def get_video_metrics(self, video_id: str) -> str:
+        """
+        Coleta metricas completas de um video publicado.
+        Args:
+            video_id: ID do video no TikTok
+        Returns:
+            Metricas: views, likes, shares, comments, retention, reach
+        """
+        if not self.access_token:
+            return "ERRO: TIKTOK_ACCESS_TOKEN nao configurado"
+
+        fields = "id,title,create_time,cover_image_url,share_url,view_count,like_count,comment_count,share_count,reach,average_time_watched,full_video_watched_rate"
+        headers = {"Authorization": f"Bearer {self.access_token}"}
+        payload = {"filters": {"video_ids": [video_id]}, "fields": fields.split(",")}
+
+        try:
+            with httpx.Client() as client:
+                resp = client.post(
+                    f"{self.base_url}/video/query/",
+                    json=payload, headers=headers
+                )
+                if resp.status_code != 200:
+                    return f"ERRO: {resp.status_code} {resp.text}"
+
+                data = resp.json().get("data", {}).get("videos", [])
+                if not data:
+                    return "Nenhum video encontrado com esse ID"
+
+                v = data[0]
+                retention = round(v.get("full_video_watched_rate", 0) * 100, 1)
+                avg_watch = round(v.get("average_time_watched", 0), 1)
+
+                return f"""Metricas do video {video_id}:
+Views: {v.get("view_count", 0):,}
+Likes: {v.get("like_count", 0):,}
+Comentarios: {v.get("comment_count", 0):,}
+Compartilhamentos: {v.get("share_count", 0):,}
+Retencao completa: {retention}%
+Tempo medio assistido: {avg_watch}s
+Alcance: {v.get("reach", 0):,}"""
+        except Exception as e:
+            return f"ERRO: {str(e)}"
+
+4.5 PostingTimeTool
+# tools/tiktok/posting_time_tool.py
+from datetime import datetime, timedelta
+from agno.tools import Toolkit
+import os
+from pathlib import Path
+
+
+class PostingTimeTool(Toolkit):
+    """
+    Calcula o horario ideal de postagem baseado no historico do canal.
+    """
+
+    def __init__(self):
+        super().__init__(name="posting_time")
+        self.vault_path = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.register(self.get_optimal_time)
+
+    def get_optimal_time(self, timezone: str = "America/Sao_Paulo") -> str:
+        """
+        Retorna o horario ideal de postagem para o proximo video.
+        Args:
+            timezone: timezone da audiencia principal (padrao: Sao Paulo)
+        Returns:
+            Horario sugerido e justificativa baseada no historico.
+        """
+        analytics_file = self.vault_path / "tiktok/config/analytics.md"
+        if analytics_file.exists():
+            content = analytics_file.read_text(encoding="utf-8")
+            # Busca linha com melhor horario no frontmatter
+            for line in content.splitlines():
+                if "melhor_horario:" in line.lower():
+                    hora = line.split(":")[-1].strip()
+                    return f"Horario ideal baseado no historico: {hora} ({timezone})"
+
+        # Fallback: heuristicas gerais para audiencia BR
+        now = datetime.now()
+        weekday = now.weekday()  # 0=seg, 6=dom
+
+        windows = {
+            0: "18:00",  # segunda
+            1: "18:30",  # terca
+            2: "18:00",  # quarta
+            3: "19:00",  # quinta
+            4: "17:30",  # sexta
+            5: "11:00",  # sabado
+            6: "15:00",  # domingo
+        }
+        hora_ideal = windows[weekday]
+        dia_semana = ["seg","ter","qua","qui","sex","sab","dom"][weekday]
+        return f"Horario sugerido: {hora_ideal} de {dia_semana} ({timezone}). Fonte: heuristica BR."
+
+4.6 SlackNotifyTool
+# tools/tiktok/slack_notify_tool.py
+# Reutiliza o Slack MCP existente na plataforma.
+# Esta tool e um wrapper para manter consistencia.
+from agno.tools.mcp import MCPTools
+import os
+
+
+class SlackNotifyTool(MCPTools):
+    """
+    Wrapper do Slack MCP para notificacoes do TikTok Pipeline.
+    Canal padrao: #tiktok-pipeline (configurar em SLACK_TIKTOK_CHANNEL)
+    """
+
+    def __init__(self):
+        super().__init__(server_url=os.getenv("SLACK_MCP_URL", "https://mcp.slack.com/sse"))
+        self.channel = os.getenv("SLACK_TIKTOK_CHANNEL", "#tiktok-pipeline")
+
+    def notify(self, message: str) -> str:
+        """
+        Envia notificacao para o canal do TikTok Pipeline.
+        Args:
+            message: mensagem a enviar
+        Returns:
+            Confirmacao de envio.
+        """
+        return self.call_tool("slack_post_message", {
+            "channel": self.channel,
+            "text": f"[TikTok Pipeline] {message}"
+        })
+
+4.7 RiceCalculatorTool
+# tools/tiktok/rice_calculator_tool.py
+from agno.tools import Toolkit
+
+
+class RiceCalculatorTool(Toolkit):
+    """
+    Calcula score RICE para priorizar ideias de video.
+    RICE = (Reach * Impact * Confidence) / Effort
+    """
+
+    def __init__(self):
+        super().__init__(name="rice_calculator")
+        self.register(self.calculate_rice)
+
+    def calculate_rice(self,
+                       reach: float,
+                       impact: float,
+                       confidence: float,
+                       effort: float,
+                       topic: str = "") -> str:
+        """
+        Calcula o score RICE de uma ideia.
+        Args:
+            reach: estimativa de pessoas atingidas (1-10)
+            impact: impacto por pessoa atingida (0.25 / 0.5 / 1 / 2 / 3)
+            confidence: confianca na estimativa % (0.0 a 1.0)
+            effort: esforco em horas-pessoa (minimo 0.5)
+            topic: nome do topico para referencia
+        Returns:
+            Score RICE calculado com interpretacao.
+        """
+        if effort <= 0:
+            return "ERRO: effort deve ser > 0"
+
+        rice = round((reach * impact * confidence) / effort, 1)
+
+        if rice >= 8:
+            prioridade = "ALTA — producao imediata"
+        elif rice >= 5:
+            prioridade = "MEDIA — producao na semana"
+        elif rice >= 3:
+            prioridade = "BAIXA — backlog"
+        else:
+            prioridade = "DESCARTAR"
+
+        return f"""RICE Score{" para " + topic if topic else ""}:
+Reach={reach} * Impact={impact} * Confidence={confidence*100:.0f}% / Effort={effort}h
+Score: {rice} — {prioridade}"""
+
+
+5. Conteudo das Skills
+Skills sao arquivos .md em vault/_config/skills/ lidos pelo agente antes de executar. Criados uma vez e atualizados automaticamente pelo LearningLoopAgent a cada semana.
+
+5.1 hook_library.md
+# vault/_config/skills/hook_library.md
+---
+skill: hook_library
+versao: 1.0
+contexto: TikTok
+atualizado_por: LearningLoopAgent
+---
+
+# Biblioteca de Hooks Validados — TikTok
+
+## Regra de ouro
+O hook DEVE aparecer nos primeiros 3 segundos. Nao ha excecao.
+Max 15 palavras faladas no hook.
+
+## Tipos de hook por performance
+
+### Pergunta direta (melhor retencao: 7-9%)
+Estrutura: "Voce sabia que {fato surpreendente}?"
+Exemplos:
+- "Voce sabia que 80% dos devs cometem esse erro no FastAPI?"
+- "Voce ainda usa requirements.txt em 2026?"
+
+### Dado chocante (melhor alcance)
+Estrutura: "{numero} {coisa surpreendente} em {contexto}"
+Exemplos:
+- "3 linhas de codigo que vao mudar seu workflow"
+- "Esse bug me custou 6 horas — e a solucao e ridicula"
+
+### Erro comum (alto compartilhamento)
+Estrutura: "Pare de fazer {erro comum}. Faca isso:"
+Exemplos:
+- "Pare de usar for loops em Python. Faca assim:"
+- "Nunca coloque isso no seu .env"
+
+### Promessa clara (melhor conversao de seguidores)
+Estrutura: "Em {X segundos/linhas} voce vai {resultado concreto}"
+Exemplos:
+- "Em 60 segundos: FastAPI com autenticacao JWT"
+- "5 atalhos do Cursor que ninguem te contou"
+
+## O que NUNCA usar como hook
+- "Ola, hoje vou te ensinar..." (acao imediata zero)
+- "Antes de comecar, deixa eu me apresentar..." (abandono imediato)
+- Qualquer coisa acima de 15 palavras antes do ponto principal
+
+## Validacao atomatica
+Hook aprovado se: tem max 15 palavras E pertence a um dos 4 tipos acima.
+
+5.2 tiktok_metrics.md
+# vault/_config/skills/tiktok_metrics.md
+---
+skill: tiktok_metrics
+versao: 1.0
+contexto: TikTok Analytics
+---
+
+# Metricas TikTok — Benchmarks e Interpretacao
+
+## Benchmarks do niche (tech/dev BR)
+
+| Metrica             | Ruim    | OK      | Bom     | Otimo   |
+|---------------------|---------|---------|---------|---------|
+| Taxa de retencao    | < 3%    | 3-5%    | 5-8%    | > 8%    |
+| Conclusao (watch %) | < 20%   | 20-40%  | 40-60%  | > 60%   |
+| Like rate           | < 1%    | 1-3%    | 3-6%    | > 6%    |
+| Share rate          | < 0.5%  | 0.5-1%  | 1-3%    | > 3%    |
+| Comentario rate     | < 0.3%  | 0.3-1%  | 1-2%    | > 2%    |
+
+## Janelas de analise e o que cada uma indica
+
+### 1 hora pos-publicacao
+- Retencao dos primeiros 3s > 70%: hook funcionou
+- Retencao 50-70%: hook aceitavel
+- Retencao < 50%: hook falhou — nao boostear
+
+### 24 horas
+- Indica alcance organico inicial
+- Se views < 500: algoritmo nao distribuiu — verificar hashtags e horario
+- Se views > 2K: algoritmo engajou — pode ter distribuicao maior
+
+### 72 horas
+- Pico de distribuicao algorítmica
+- Performance definitiva para a maioria dos videos
+
+### 7 dias
+- Consolidacao final
+- Novos seguidores atribuidos ao video
+
+## Score de performance (0-100)
+Calculo: media ponderada das metricas vs benchmark
+- >= 80: excelente — replicar o formato
+- 60-79: bom — ajustar 1-2 elementos
+- 40-59: ok — revisar hook e duracao
+- < 40: ruim — nao replicar o formato
+
+5.3 tiktok_seo.md
+# vault/_config/skills/tiktok_seo.md
+---
+skill: tiktok_seo
+versao: 1.0
+contexto: TikTok distribuicao
+---
+
+# Estrategia de SEO no TikTok
+
+## Como o algoritmo distribui videos
+TikTok usa principalmente engajamento nos primeiros minutos,
+nao keywords. Mas hashtags e caption afetam a segmentacao inicial.
+
+## Estrutura ideal de hashtags (8-12 total)
+
+### Camada 1 — niche amplo (3 tags, alto volume)
+Alcanca audiencia grande do niche principal.
+Ex para dev: #python #programacao #tecnologia
+
+### Camada 2 — topico especifico (4 tags, volume medio)
+Segmenta para quem vai realmente se interessar.
+Ex: #fastapi #pythontips #backenddev #webdev
+
+### Camada 3 — trending do momento (2 tags)
+Pega onda de tendencias atuais. Verificar semanalmente.
+Buscar: "tiktok trending hashtags tech {mes_atual}"
+
+### Camada 4 — marca do canal (1-2 tags)
+Construir audiencia propria ao longo do tempo.
+Ex: #nomeucanal #seunome
+
+## Regras criticas
+- NUNCA mais de 15 hashtags (penalizacao de alcance)
+- NUNCA hashtags irrelevantes para boostear (shadowban)
+- Hashtags muito competitivas (>1B posts) ajudam pouco
+
+## Caption ideal
+- Primeira linha = hook ou promessa (aparece sem expandir)
+- Max 150 chars totais
+- 1-2 emojis contextuais no maximo
+- CTA claro no final (seguir / comentar / salvar)
+
+5.4 Skills a criar (resumo)
+As skills abaixo seguem o mesmo formato — criar arquivo .md em vault/_config/skills/ com o conteudo de cada uma:
+
+
+6. Backend — Router e Scheduler
+6.1 Router FastAPI
+# api/routers/tiktok.py
+# Router FastAPI para o modulo TikTok Studio
+from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
+from api.auth.middleware import get_current_user
+from api.services.tiktok_service import TikTokService
+from typing import AsyncGenerator
+import asyncio, json
+
+router = APIRouter(prefix="/tiktok", tags=["tiktok"])
+service = TikTokService()
+
+
+@router.get("/stats")
+async def get_stats(user=Depends(get_current_user)):
+    """Metricas gerais do canal: videos publicados, views, retencao media."""
+    return await service.get_channel_stats(user.id)
+
+
+@router.get("/pipeline/current")
+async def get_current_pipeline(user=Depends(get_current_user)):
+    """Status do ciclo atual com etapa de cada agente."""
+    return await service.get_current_pipeline(user.id)
+
+
+@router.post("/pipeline/run")
+async def run_new_cycle(user=Depends(get_current_user)):
+    """Inicia novo ciclo completo: TrendScout -> ... -> PublishOrchestrator."""
+    run_id = await service.start_pipeline(user.id)
+    return {"run_id": run_id, "status": "started"}
+
+
+@router.get("/videos")
+async def list_videos(status: str = None, user=Depends(get_current_user)):
+    """Lista videos com filtro por status: ideia/producao/agendado/publicado."""
+    return await service.list_videos(user.id, status=status)
+
+
+@router.get("/trends")
+async def get_trends(user=Depends(get_current_user)):
+    """Tendencias detectadas hoje com score e recomendacoes."""
+    return await service.get_latest_trends(user.id)
+
+
+@router.get("/performance")
+async def get_performance(period: str = "7d", user=Depends(get_current_user)):
+    """Performance do canal: o que funciona, o que nao funciona."""
+    return await service.get_performance_report(user.id, period)
+
+
+@router.get("/events/pipeline/{run_id}")
+async def pipeline_events(run_id: str, user=Depends(get_current_user)):
+    """SSE: step.started, step.done, step.error, pipeline.done por run_id."""
+    async def event_stream() -> AsyncGenerator[str, None]:
+        async for event in service.watch_pipeline(run_id, user.id):
+            yield f"data: {json.dumps(event)}\n\n"
+            await asyncio.sleep(0)
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.post("/agents/{agent_name}/run")
+async def run_agent(agent_name: str, payload: dict, user=Depends(get_current_user)):
+    """Executa um agente especifico do pipeline manualmente."""
+    valid_agents = [
+        "trend_scout", "competitor_spy", "idea_validator",
+        "script_writer", "script_validator", "production_director",
+        "caption_seo", "publish_orchestrator", "performance_analyst", "learning_loop"
+    ]
+    if agent_name not in valid_agents:
+        return {"error": f"Agente {agent_name} nao encontrado"}
+    task_id = await service.run_agent(agent_name, payload, user.id)
+    return {"task_id": task_id, "agent": agent_name}
+
+6.2 Agendamentos
+# api/tiktok/scheduler.py
+# Adicionar ao WorkflowScheduler existente (Fase 3 da plataforma)
+from api.workflows.scheduler import WorkflowScheduler
+from agent_factory import get_agent
+from api.services.tiktok_service import TikTokService
+
+
+def register_tiktok_schedules(scheduler: WorkflowScheduler):
+    """Registra todos os agendamentos recorrentes do TikTok Pipeline."""
+
+    # TrendScout — diariamente as 7h
+    scheduler.schedule_job(
+        job_id="tiktok_trend_scout_daily",
+        cron="0 7 * * *",
+        func=lambda: get_agent("trend_scout").run("Executar scan de tendencias diario"),
+        description="TrendScout — scan diario de tendencias"
+    )
+
+    # CompetitorSpy — segunda, quarta e sexta as 9h
+    scheduler.schedule_job(
+        job_id="tiktok_competitor_spy",
+        cron="0 9 * * 1,3,5",
+        func=lambda: get_agent("competitor_spy").run("Analisar concorrentes"),
+        description="CompetitorSpy — analise de concorrentes"
+    )
+
+    # LearningLoop — todo domingo as 22h
+    scheduler.schedule_job(
+        job_id="tiktok_learning_loop_weekly",
+        cron="0 22 * * 0",
+        func=lambda: get_agent("learning_loop").run("Analisar semana e atualizar skills"),
+        description="LearningLoop — analise semanal"
+    )
+
+    # PerformanceAnalyst — dinamico, agendado apos cada publicacao
+    # (gerenciado pelo PublishOrchestratorAgent via TaskCreatorTool)
+
+6.3 Variaveis de ambiente necessarias (.env)
+A TikTok Content Posting API requer aprovacao do app no TikTok for Developers. O processo leva 1-3 dias. URL: https://developers.tiktok.com/products/content-posting-api/
+
+
+7. Como Instalar e Rodar
+7.1 Setup inicial
+Criar estrutura de pastas dos agentes e tools:
+mkdir -p agents/tiktok tools/tiktok
+touch agents/tiktok/__init__.py tools/tiktok/__init__.py
+Instalar dependencias adicionais:
+uv add httpx
+Criar estrutura do vault:
+mkdir -p vault/tiktok/{config,tendencias,concorrentes,ideias,roteiros,briefs,postagens,publicados,performance,aprendizados,videos,briefings}
+Criar os arquivos de configuracao do canal em vault/tiktok/config/
+Adicionar variaveis de ambiente no .env
+Registrar agentes no agent_factory.py (codigo na secao 3.11)
+Registrar agendamentos no lifespan do agent_os.py:
+# Em agent_os.py, dentro do lifespan, apos workflow_scheduler.start():
+from api.tiktok.scheduler import register_tiktok_schedules
+register_tiktok_schedules(workflow_scheduler)
+Registrar o router no agent_os.py:
+from api.routers.tiktok import router as tiktok_router
+app.include_router(tiktok_router)
+Reiniciar o servidor: fastapi dev agent_os.py
+
+7.2 Primeiro ciclo manual
+Testar TrendScout manualmente:
+# Via API ou via Chat da plataforma
+POST /tiktok/agents/trend_scout/run
+{"message": "Executar scan de tendencias para o niche Python/dev"}
+Verificar output em vault/tiktok/tendencias/YYYY-MM-DD.md
+Rodar IdeaValidator com o resultado do TrendScout
+Se ha temas aprovados, rodar ScriptWriter para o primeiro tema
+Apos producao do video: colocar .mp4 em vault/tiktok/videos/{slug}.mp4
+Rodar CaptionSEO e PublishOrchestrator
+
+7.3 Validacao pos-instalacao
+# Verificar que os agentes estao registrados:
+python -c "from agent_factory import get_agent; print(get_agent('trend_scout').name)"
+
+# Verificar que as tools funcionam:
+python -c "from tools.tiktok.vault_reader_tool import VaultReaderTool; t=VaultReaderTool(); print(t.list_notes('tiktok/config'))"
+
+# Verificar variaveis de ambiente:
+python -c "import os; print(os.getenv('TIKTOK_ACCESS_TOKEN', 'NAO CONFIGURADO'))"
+
+
+
+Agent Workspace Platform  —  Modulo TikTok Studio  —  Marco 2026
+10 agentes  |  7 tools  |  8 skills  |  pipeline ponta a ponta

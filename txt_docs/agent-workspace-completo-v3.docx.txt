@@ -1,0 +1,452 @@
+Agent Workspace Platform
+Documento Técnico Completo — Todos os Módulos Aprovados
+Versão 3.0  ·  19 de março de 2026
+Status: 9 módulos aprovados — prontos para desenvolvimento
+Módulos aprovados: Dashboard · Chat · Kanban · Workflows · Projetos/Roadmap · Base de Conhecimento · Integrations Factory · Agent Factory · Skills Factory
+Sumário
+1. Visão Geral da Plataforma
+Plataforma modular de orquestração de agentes de IA para uso interno de um time de 2–5 pessoas. Roda localmente, com sessões e dados isolados por usuário. O vault Obsidian é o segundo cérebro persistente — agentes consultam e escrevem nele automaticamente.
+1.1 Princípios de design
+Monolito modular
+Um único processo FastAPI com routers por módulo. Fácil manutenção, extração para microserviços quando necessário.
+Single source of truth
+vault/_config/ é a fonte de regras, skills e config. Agentes, Cursor e Claude Code consomem dali.
+Vault como segundo cérebro
+Obsidian indexado via LanceDB. Agentes consultam e escrevem automaticamente sem ação do usuário.
+Salvamento automático
+Agentes detectam conteúdo relevante e salvam no vault em 3 momentos: silencioso, toast, sumário de sessão.
+Kanban por agente
+Cada coluna do kanban representa um agente — não um status. Visão em tempo real do que cada agente está fazendo.
+Factory pattern
+Todos os agentes seguem create_{nome}_agent(). Skills e tools criadas via UI, código gerado automaticamente.
+1.2 Módulos aprovados
+Módulo
+Descrição
+Grupo
+Dashboard
+Visão central com métricas, agentes ativos, tarefas recentes e workflows
+Visão geral
+Chat
+Multi-chat com histórico, streaming, anexos e salvamento automático no vault
+Agentes
+Kanban
+Board por agente — cada coluna é um agente, não um status
+Agentes
+Workflows
+Builder visual de pipelines multi-agent com condições, agendamento e histórico
+Agentes
+Projetos/Roadmap
+Lista de projetos, roadmap RICE, timeline Gantt, ADRs
+Módulos
+Base de Conhecimento
+Busca semântica, grafo, editor, timeline e sync com vault
+Módulos
+Integrations Factory
+MCP servers, APIs, webhooks, OAuth, alertas, rate limits
+Factories
+Agent Factory
+Meta-agente criador com code preview ao vivo e playground
+Factories
+Skills Factory
+Skills (MD) e tools (Python) com biblioteca e playground
+Factories
+2. Arquitetura Técnica
+2.1 Stack
+Agentes
+Agno Framework — create_{nome}_agent() com Groq primário + Gemini fallback
+Backend
+FastAPI monolito modular — um router por módulo em api/routers/
+Frontend
+HTML + HTMX — sem build step, sem Node. Sidebar colapsável, tabs de multi-chat
+LLM primário
+Groq — llama-3.3-70b-versatile (baixa latência)
+LLM fallback
+Gemini — gemini-2.0-flash (ativado via fallback= no construtor Agno)
+Vector DB
+LanceDB local — zero infraestrutura, roda em arquivo
+Sessões
+SQLite (agno.db) — histórico de conversas e sessões de agentes
+Tarefas/Kanban
+SQLite (workspace.db) — kanban, workflows, status de execução
+Vault
+Obsidian + MCP — Claude Code acessa via mcp-obsidian, agentes via LanceDB
+Dependências
+uv + pyproject.toml — nunca requirements.txt
+2.2 Estrutura de pastas
+agents/
+7 arquivos .py — um por agente, factory pattern
+api/routers/
+9 arquivos .py — um por módulo aprovado
+api/services/
+Agent Service, Task Service, Kanban Service, Workflow Service, Module Services
+config/settings.py
+Carrega .env — VAULT_PATH, DB_FILE, LANCEDB_URI, API keys
+agent_factory.py
+Registro central: get_agent(nome), all_agents()
+agent_os.py
+Entry point: fastapi dev agent_os.py
+workspace/
+Frontend HTML + módulos HTMX parciais por módulo
+scripts/
+index_vault.py, run_agent.py, setup scripts
+vault/_config/
+STACK.md, CODE_STANDARDS.md, AGENT_BEHAVIOR.md, VAULT_STRUCTURE.md, WORKFLOW.md, skills/
+3. Módulos — Especificação Detalhada
+3.1 Dashboard
+Visão central da plataforma. Primeiro módulo visível ao abrir o sistema. Agrega estado de todos os outros módulos em tempo real.
+Funcionalidades
+4 métricas no topo: agentes ativos, tarefas hoje, notas no vault, próximo milestone
+Lista de agentes com status online/idle e botão de chat direto
+Tarefas recentes com badge de agente, status e projeto
+Workflows salvos com botão de execução rápida
+Links de navegação direta: Chat, Kanban, Workflows, Projetos
+Layout aprovado
+Sidebar esquerda colapsável (200px expandida → 48px ícones)
+Seções na sidebar: Visão Geral, Agentes (Chat/Kanban/Workflows), Módulos, Factories
+Topbar com breadcrumb, título da página e ação contextual que muda por módulo
+Avatar e nome do usuário no rodapé da sidebar
+Badges de notificação coloridos nos módulos da sidebar
+3.2 Chat
+Interface principal de interação com agentes. Suporta múltiplas conversas simultâneas, histórico persistente, streaming visível, anexos e salvamento automático no vault.
+Funcionalidades
+Multi-chat — tabs de conversas abertas simultaneamente, cada uma com agente e contexto próprio
+Seletor de agente — clique no nome no topbar para trocar instantaneamente
+Streaming visível — tokens em tempo real com cursor piscante, toggle on/off por conversa
+Anexo de arquivos — PDFs e código processados pelo agente antes de responder
+Fonte do vault — toda resposta mostra a nota usada como fonte (pill clicável que navega para o editor)
+Modo foco — sidebar recolhida para conversa em tela inteira
+Histórico com busca — sidebar com sessões filtrável por conteúdo e agente
+Delegar tarefa — botão "Delegar →" manda para execução async no Kanban
+Salvamento automático (3 momentos)
+Silencioso — toda resposta salva em vault/chat-logs/ com indicador discreto
+Toast — agente detecta decisão/pesquisa/insight e mostra confirmação com "desfazer" por 10s
+Sumário — ao encerrar sessão, gera .md estruturado em vault/projetos/{nome}/logs/
+3.3 Kanban
+Board de tarefas onde cada coluna representa um agente — não um status. Permite visualizar em tempo real o que cada agente está processando.
+Conceito central
+Cada coluna = um agente. A posição de um card indica qual agente está responsável por aquela tarefa — não em qual estado ela está. O status (pendente/executando/concluído) é mostrado dentro do card.
+Funcionalidades
+Colunas por agente — uma coluna por agente, adicionáveis com botão "+ coluna"
+Drag and drop — arrasta cards entre colunas para reatribuir agente responsável
+Cards expandíveis — clique expande o card com descrição completa, subtarefas e ações
+Subtarefas — checklist dentro de cada card com marcação de conclusão
+Prioridade visual — bolinha colorida no card: vermelho (alta), amarelo (média), verde (baixa)
+Filtros — por projeto (bank-parser, platform...) e por prioridade
+Notificação — toast no topo da coluna quando tarefa conclui
+Barra de progresso — cards em execução mostram barra animada
+Ações no card expandido: abrir no Chat, ver no vault, remover
+Salvamento automático — toda tarefa concluída é salva no vault com indicação no card
+3.4 Workflows
+Builder visual de pipelines multi-agent. O output de cada etapa vira contexto da próxima. Suporta condições, agendamento, histórico e templates.
+Abas do módulo
+Builder
+Canvas visual com paleta de agentes e blocos de condição. Drag and drop para montar o pipeline.
+Histórico
+Todas as execuções anteriores com status, duração e log. Botão para carregar execução no builder.
+Templates
+6 templates prontos para usar. Clique carrega o template no builder para edição.
+Agenda
+Workflows agendados com expressão cron, toggle on/off e próxima execução.
+Funcionalidades
+Builder visual — arrastar agentes da paleta para o canvas monta o pipeline
+Bloco de condição — "se resultado contiver X → agente Y, senão → agente Z"
+Log de execução — painel inferior com log ao vivo passo a passo durante execução
+Pausar/retomar — pausa o workflow no meio da execução, retoma de onde parou
+Agendamento cron — configurar execução automática com expressão cron padrão
+Histórico com resultados — execuções anteriores com log completo e resultado
+Templates prontos — pipeline de validação de ideia, fim de sessão, pesquisa, digest semanal
+Nome editável — clique no nome do workflow no topbar para renomear inline
+Resultado salvo no vault — toda execução salva resultado estruturado automaticamente
+3.5 Projetos & Roadmap
+Gestão de projetos com visão global de roadmap priorizado por RICE, timeline Gantt e registro de decisões técnicas.
+Abas
+Dashboard
+Métricas globais + cards de projetos com progresso + roadmap resumido em 3 horizontes
+Roadmap
+Visão completa em 3 horizontes: Agora (2 semanas), Em seguida (1 mês), Depois (backlog). Score RICE em cada item.
+Timeline
+Gantt simplificado por mês com projetos e sub-features em barras coloridas
+ADRs
+Architecture Decision Records com projeto, data, alternativa descartada e resumo
+Botão "✦ Priorizar com IA" chama Roadmap Agent para recalcular RICE de todos os itens
+ADRs salvas automaticamente no vault em vault/decisoes/
+3.6 Base de Conhecimento
+Interface visual do vault Obsidian dentro da plataforma. Busca semântica via LanceDB, visualização de conexões, editor in-platform e timeline de criação por agentes.
+Abas
+Visão geral
+Dashboard com métricas, nuvem de tags interativa, notas recentes e mais acessadas
+Busca
+Busca semântica com % de relevância, filtros por tipo e trechos com termos destacados
+Editor
+Árvore de arquivos + nota renderizada em Markdown com frontmatter, links e conexões automáticas detectadas
+Grafo
+Mapa visual de conexões entre notas. Nós clicáveis, filtro por projeto e profundidade
+Timeline
+Histórico cronológico distinguindo notas criadas por agentes vs pelo usuário
+Busca semântica via LanceDB — reindexação automática ao detectar mudanças nos .md
+Conexões automáticas detectadas — rodapé de cada nota mostra notas relacionadas por conteúdo
+Botão "✦ perguntar ao agente" em qualquer nota abre Chat com contexto da nota carregado
+Sincronização automática — badge no topbar atualiza via SSE sem polling
+3.7 Integrations Factory
+Gerencia todas as conexões externas da plataforma — MCP servers, APIs REST, webhooks e OAuth.
+Abas
+Mapa
+Visualização de quais agentes usam quais integrações. Verde = ok, vermelho = erro, cinza = desconectado.
+Logs
+Tabela filtrável por integração, status HTTP, data e agente. Clique expande detalhe do request.
+Alertas
+Regras configuráveis: 3+ erros consecutivos, latência > 3s, rate limit, offline > 5min. Incidentes ativos no topo.
+Webhook editor
+Configura endpoint + edita payload JSON + preview ao vivo do que o agente recebe. Teste com um clique.
+Rate limits
+Barras de progresso de quota por integração: ok (<50%), atenção (50-80%), crítico (>80%).
+Integrações suportadas: Notion MCP, Slack MCP, GitHub MCP, Linear MCP, Gmail, DuckDuckGo API, OpenAI, Groq, Gemini
+Webhook entrada — recebe eventos externos e dispara agentes automaticamente
+Webhook saída — notifica sistemas externos ao concluir tarefas internas
+Alertas disparam notificação no Slack #alertas e criam nota no vault/integrações/incidentes/
+3.8 Agent Factory
+Meta-agente que cria outros agentes via conversa natural, com code preview em tempo real e playground integrado.
+Layout — 4 quadrantes
+Agent Builder (esq. inteira)
+Chat com meta-agente criador. Descreve o agente em linguagem natural. Chips de sugestão para início rápido.
+Code preview (dir. cima)
+Python gerado ao vivo seguindo factory pattern. Botão "Publicar" cria nova versão.
+Playground (dir. baixo)
+Testa o agente gerado antes de publicar. Usa o código do preview diretamente.
+Métricas do playground
+Chamadas, latência, erros e status durante os testes.
+Código gerado segue exatamente create_{nome}_agent() com Groq + fallback Gemini
+Publicar agente cria nova versão (v1 → v2) e disponibiliza na plataforma
+Histórico de agentes criados com versões anteriores acessíveis
+3.9 Skills Factory
+Cria e gerencia skills (instruções .md) e tools (funções Python) reutilizáveis por agentes.
+Distinção fundamental
+Skill
+Bloco de instruções em Markdown. Agente lê para saber como se comportar. Salvo em vault/_config/skills/.
+Tool
+Função Python com docstring. LLM chama para executar ação. Salvo em tools/.py.
+Library
+Pacote Agno oficial instalado via uv. Ex: DuckDuckGoTools, FileTools.
+Funcionalidades
+Sidebar com lista própria + aba de biblioteca oficial (web_search, pdf_reader, github_tools...)
+Editor: formulário à esquerda + code preview ao vivo à direita
+Preview muda automaticamente: skill → .md com frontmatter, tool → classe Python, library → comando de instalação
+Associar a agentes via checkboxes coloridos
+Playground com agente de teste + execution log detalhado
+Versioning: publicar gera nova versão (v1 → v2 → v3)
+4. Integração entre Módulos — Especificação Completa
+Esta seção especifica com precisão como cada módulo se comunica com os demais: quais eventos disparam navegação, quais dados são compartilhados e como o backend implementa cada integração.
+4.1 Mapa completo de integrações
+De
+Para
+Gatilho
+Como funciona
+Dashboard
+Chat
+Clique em "chat" no card de agente
+GET /chat/new?agent={nome} — abre nova sessão com agente pré-selecionado
+Dashboard
+Kanban
+Clique em "ver kanban →"
+Navegação client-side para /kanban — sem request ao backend
+Dashboard
+Workflows
+Clique em "▶ Executar" no workflow
+POST /workflows/{id}/run — executa workflow, retorna run_id
+Chat
+Base de Conhecimento
+Clique na pill de fonte da resposta
+GET /knowledge/note/{path} — abre nota no editor da Base de Conhecimento
+Chat
+Kanban
+Clique em "Delegar →"
+POST /tasks — cria task com agente atual, retorna task_id, redireciona para kanban
+Chat
+Base de Conhecimento
+Salvamento automático de resposta
+POST /knowledge/note — cria/atualiza nota em vault/chat-logs/
+Chat
+Integrações
+Agente usa integração MCP durante conversa
+Log registrado automaticamente via hook after_run do Agno
+Kanban
+Chat
+Clique em "abrir chat" no card expandido
+GET /chat/new?agent={agente}&context={task_id} — abre chat com contexto da tarefa
+Kanban
+Base de Conhecimento
+Clique em "ver no vault" no card expandido
+GET /knowledge/note/{vault_path} — navega para a nota relacionada à tarefa
+Kanban
+Workflows
+Card movido para coluna de outro agente
+PUT /tasks/{id}/agent — atualiza agente responsável, pode disparar workflow se configurado
+Workflows
+Kanban
+Tarefa delegada por workflow
+POST /tasks — cada etapa do workflow cria card no kanban do agente correspondente
+Workflows
+Base de Conhecimento
+Workflow concluído
+POST /knowledge/note — resultado salvo em vault/workflows/{nome}-{data}.md automaticamente
+Workflows
+Chat
+Botão "ver log →" no histórico
+GET /chat/session/{session_id} — abre sessão do chat gerada pelo workflow
+Projetos
+Base de Conhecimento
+Clique em ADR da lista
+GET /knowledge/note/decisoes/{slug} — abre nota ADR no editor
+Projetos
+Workflows
+Botão "✦ Priorizar com IA"
+POST /workflows/run — executa workflow do Roadmap Agent, resultado salva no vault e atualiza a view
+Base de Conhecimento
+Chat
+Botão "✦ perguntar ao agente" em nota
+POST /chat/new — abre nova sessão com conteúdo da nota como contexto inicial do sistema
+Base de Conhecimento
+Kanban
+Nota de bug criada por agente
+POST /tasks — cria card automaticamente no kanban do Task Agent com link para a nota
+Integrações
+Base de Conhecimento
+Incidente de integração criado
+POST /knowledge/note — cria nota em vault/integrações/incidentes/ com detalhes do erro
+Integrações
+Chat
+Webhook de entrada recebido
+POST /chat/new — cria sessão automática com agente configurado e payload como contexto
+Agent Factory
+Kanban
+Agente publicado
+Atualiza agent_factory.py e agent_os.py — novo agente disponível como coluna no kanban
+Agent Factory
+Skills Factory
+Botão "adicionar skill" durante criação
+Navega para Skills Factory com contexto do agente em criação
+Skills Factory
+Agent Factory
+Skill/tool publicada
+Skill disponível para seleção no Agent Factory ao criar/editar agentes
+Skills Factory
+Chat
+Skill associada a agente
+Agente recarregado com nova skill nas instructions — ativo na próxima conversa
+4.2 Eventos SSE — atualizações em tempo real
+O backend emite eventos SSE (Server-Sent Events) que o frontend HTMX consome para atualizar a UI sem polling. Cada módulo tem seu stream de eventos:
+GET /events/kanban
+Emite: task.created, task.updated, task.completed — atualiza cards no kanban automaticamente
+GET /events/chat/{session}
+Emite: chunk (streaming de tokens), saved (nota salva no vault), done (resposta completa)
+GET /events/workflows/{run_id}
+Emite: step.started, step.completed, step.error, workflow.done — atualiza log em tempo real
+GET /events/knowledge/sync
+Emite: sync.started, sync.progress, sync.done — atualiza badge de sincronização
+GET /events/integrations
+Emite: integration.error, alert.triggered, quota.warning — atualiza badge de alerta
+4.3 Navegação cross-module — implementação HTMX
+Toda navegação entre módulos usa atributos HTMX para carregar o conteúdo do módulo destino na área principal sem reload de página:
+hx-get="/modules/{destino}" hx-target="#main-content" hx-push-url="true"
+Para navegações que precisam passar contexto (ex: Chat com agente pré-selecionado):
+hx-get="/modules/chat?agent=qa&context={task_id}" hx-target="#main-content"
+Para ações que disparam execução em background e atualizam múltiplos módulos:
+hx-post="/tasks" hx-trigger="click" hx-on::after-request="refreshKanban()"
+4.4 Estado compartilhado entre módulos
+Alguns dados são compartilhados entre múltiplos módulos e precisam de sincronização:
+Lista de agentes ativos
+Origem: agent_factory.py — consumido por Dashboard, Chat, Kanban, Workflows, Skills Factory
+Status de tarefas
+Origem: workspace.db (tasks) — consumido por Dashboard, Kanban, Workflows
+Índice do vault
+Origem: LanceDB — consumido por Chat (fonte), Base de Conhecimento (busca), Agentes (contexto)
+Sessões de chat
+Origem: agno.db — consumido por Chat (histórico), Dashboard (sessões recentes)
+Status de integrações
+Origem: integrations.db — consumido por Dashboard (badge), Integrations Factory (mapa/logs)
+Workflows salvos
+Origem: workspace.db (workflows) — consumido por Dashboard (lista), Workflows (builder/histórico)
+4.5 Fluxo completo — exemplo ponta a ponta
+Exemplo: usuário tem uma ideia no Chat e ela percorre todos os módulos automaticamente.
+Usuário digita no Chat: "Ideia: suporte a OFX além de PDF no bank-parser"
+Task Agent detecta padrão de ideia → salva em vault/ideias/suporte-ofx.md (salvamento automático)
+Toast verde no Chat: "Salvei em /ideias/suporte-ofx.md" com botão desfazer
+Card criado automaticamente no Kanban na coluna do Task Agent com link para a nota
+Usuário executa workflow "Pipeline de validação de ideia" no módulo Workflows
+Research Agent pesquisa OFX → Validator avalia com RICE → condição: score > 30 → Roadmap Agent
+Roadmap Agent adiciona ao horizonte "Em seguida" no módulo Projetos
+Doc Agent documenta a análise completa em vault/decisoes/suporte-ofx-decisao.md
+Base de Conhecimento reindexada — nota aparece nos resultados de busca imediatamente
+Dashboard atualiza: +1 tarefa concluída, nota recente visível, workflow no histórico
+5. Backend — Routers FastAPI
+Módulo
+Router
+Endpoints principais
+Dashboard
+api/routers/dashboard.py
+GET /dashboard/stats, GET /dashboard/agents, GET /dashboard/tasks/recent, GET /dashboard/workflows
+Chat
+api/routers/chat.py
+POST /chat/{agente} (SSE), GET /chat/sessions, POST /chat/sessions, DELETE /chat/sessions/{id}, POST /chat/delegate
+Kanban
+api/routers/kanban.py
+GET /tasks, POST /tasks, PUT /tasks/{id}, PUT /tasks/{id}/agent, DELETE /tasks/{id}, GET /events/kanban (SSE)
+Workflows
+api/routers/workflows.py
+GET /workflows, POST /workflows, PUT /workflows/{id}, POST /workflows/{id}/run, PUT /workflows/{id}/pause, GET /workflows/{id}/history, GET /events/workflows/{run_id} (SSE)
+Projetos
+api/routers/projects.py
+GET /projects, POST /projects, GET /projects/{id}/roadmap, POST /projects/{id}/roadmap/prioritize, GET /projects/{id}/adrs, POST /projects/{id}/adrs
+Conhecimento
+api/routers/knowledge.py
+GET /knowledge/search, GET /knowledge/note/{path}, PUT /knowledge/note/{path}, GET /knowledge/graph, GET /knowledge/timeline, POST /knowledge/sync, GET /events/knowledge/sync (SSE)
+Integrações
+api/routers/integrations.py
+GET /integrations, POST /integrations/{id}/connect, POST /integrations/{id}/test, GET /integrations/logs, GET /integrations/alerts, POST /integrations/webhook, GET /integrations/quota, GET /events/integrations (SSE)
+Agent Factory
+api/routers/agent_factory.py
+POST /factory/agents/build, GET /factory/agents, PUT /factory/agents/{id}/publish, GET /factory/agents/{id}/versions
+Skills Factory
+api/routers/skills_factory.py
+GET /factory/skills, POST /factory/skills, PUT /factory/skills/{id}/publish, POST /factory/skills/{id}/associate, GET /factory/skills/library
+5.1 Hooks Agno — salvamento automático
+Implementado como hooks que interceptam a resposta do agente antes de retornar ao usuário:
+Agent(hooks={"after_run": [auto_save_hook, detect_content_hook, emit_sse_hook]})
+auto_save_hook
+Salva toda resposta em vault/chat-logs/YYYY-MM-DD-{agente}.md silenciosamente
+detect_content_hook
+Analisa a resposta, identifica tipo (ADR, pesquisa, bug, ideia) e salva na pasta correta do vault
+session_end_hook
+Ao encerrar sessão, gera sumário estruturado em vault/projetos/{nome}/logs/
+emit_sse_hook
+Emite evento SSE para atualizar Dashboard, Kanban e Base de Conhecimento em tempo real
+kanban_task_hook
+Task Agent: ao detectar tarefa ou bug, cria card no kanban automaticamente via POST /tasks
+6. Convenções de Desenvolvimento
+6.1 Regras de ouro
+Nunca lógica de negócio nas instructions de agentes — só comportamento
+Nunca hardcodar model sem fallback definido
+Nunca tools sem docstring — o LLM usa a docstring para decidir se chama
+Nunca commitar .env — sempre .env.example atualizado
+Nunca criar arquivo fora da estrutura definida em vault/VAULT_STRUCTURE.md
+Sempre uv add <pacote> — nunca pip install direto
+Sempre type hints em todas as funções Python
+Toda navegação cross-module via HTMX com hx-push-url="true" para manter histórico do browser
+Todo SSE stream deve ter reconnect automático no cliente (eventsource com retry)
+6.2 Plano de construção — ordem de desenvolvimento
+Fase 0 (feito)
+setup_vault_config.py + setup_agno_project.py — vault configurado, 7 agentes base rodando
+Fase 1
+Dashboard + Chat + Kanban — plataforma funcional com agentes acessíveis via UI
+Fase 2
+Workflows + Projetos/Roadmap — pipelines e gestão de projetos
+Fase 3
+Agent Factory + Skills Factory — criação de novos agentes e skills via interface
+Fase 4
+Base de Conhecimento + Integrations Factory — vault acessível e integrações externas
+Fase 5
+Módulos pendentes: Marketing, Financeiro/MRR, WebDesign, AI Meeting, Brainstorm
+Fase 6
+Refinamento, testes e estabilização para uso diário do time
+Agent Workspace Platform  ·  Documento Técnico Completo v3.0  ·  Março 2026
+9 módulos aprovados · integração completa especificada · pronto para desenvolvimento

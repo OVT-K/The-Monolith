@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Agent Factory{% endblock %}
+
+{% block content %}
+<div class="flex flex-col h-[calc(100vh-4rem)] overflow-hidden">
+    <div class="flex flex-1 overflow-hidden">
+
+        <!-- Left: Builder chat / form -->
+        <section class="w-[40%] flex flex-col bg-surface-container-low border-r border-outline-variant/10 overflow-y-auto no-scrollbar">
+            <div class="p-6 flex flex-col h-full">
+                <div class="mb-6">
+                    <span class="text-[10px] uppercase tracking-[0.2em] text-tertiary-fixed font-bold">Configuração do Agente</span>
+                    <h1 class="text-2xl font-headline font-bold tracking-tight text-on-surface mt-1">Agent Builder</h1>
+                </div>
+
+                <!-- Suggestion chips -->
+                <div class="flex flex-wrap gap-2 mb-6">
+                    <button onclick="document.getElementById('agent-name').value='Daily Digest'" type="button"
+                            class="px-3 py-1.5 bg-surface-container-high border border-outline-variant/20 rounded-full text-xs text-on-surface-variant hover:text-tertiary-fixed hover:border-tertiary-fixed/40 transition-all press-scale">
+                        Daily Digest
+                    </button>
+                    <button onclick="document.getElementById('agent-name').value='Code Reviewer'" type="button"
+                            class="px-3 py-1.5 bg-surface-container-high border border-outline-variant/20 rounded-full text-xs text-on-surface-variant hover:text-tertiary-fixed hover:border-tertiary-fixed/40 transition-all press-scale">
+                        Code Review
+                    </button>
+                    <button onclick="document.getElementById('agent-name').value='Marketing Writer'" type="button"
+                            class="px-3 py-1.5 bg-surface-container-high border border-outline-variant/20 rounded-full text-xs text-on-surface-variant hover:text-tertiary-fixed hover:border-tertiary-fixed/40 transition-all press-scale">
+                        Marketing
+                    </button>
+                    <button onclick="document.getElementById('agent-name').value='Data Analyst'" type="button"
+                            class="px-3 py-1.5 bg-surface-container-high border border-outline-variant/20 rounded-full text-xs text-on-surface-variant hover:text-tertiary-fixed hover:border-tertiary-fixed/40 transition-all press-scale">
+                        Data Analyst
+                    </button>
+                </div>
+
+                <div class="flex-1 flex flex-col gap-4 overflow-y-auto no-scrollbar">
+                    <div class="bg-surface-container rounded-lg p-5 border border-outline-variant/10">
+                        <label class="block text-[11px] uppercase tracking-wider text-on-surface-variant mb-3 font-semibold">Nome do Agente</label>
+                        <input id="agent-name" type="text" name="agent_name_display"
+                               placeholder="Ex: Market Analyst"
+                               hx-trigger="keyup changed delay:500ms"
+                               hx-post="/agent-factory/preview"
+                               hx-include="[name='description'],[name='instructions']"
+                               hx-target="#code-preview"
+                               class="w-full bg-surface-container-lowest text-on-surface px-4 py-3 rounded-md border-none focus:ring-1 focus:ring-primary-dim text-sm"/>
+                    </div>
+
+                    <div class="bg-surface-container rounded-lg p-5 border border-outline-variant/10">
+                        <label class="block text-[11px] uppercase tracking-wider text-on-surface-variant mb-3 font-semibold">Descrição</label>
+                        <input type="text" name="description"
+                               placeholder="O que este agente faz?"
+                               hx-trigger="keyup changed delay:500ms"
+                               hx-post="/agent-factory/preview"
+                               hx-include="[id='agent-name'],[name='instructions']"
+                               hx-vals='js:{"name": document.getElementById("agent-name").value}'
+                               hx-target="#code-preview"
+                               class="w-full bg-surface-container-lowest text-on-surface px-4 py-3 rounded-md border-none focus:ring-1 focus:ring-primary-dim text-sm"/>
+                    </div>
+
+                    <div class="bg-surface-container rounded-lg p-5 border border-outline-variant/10">
+                        <label class="block text-[11px] uppercase tracking-wider text-on-surface-variant mb-3 font-semibold">Instruções do Sistema</label>
+                        <textarea name="instructions" rows="6"
+                                  placeholder="Descreva o comportamento do agente..."
+                                  hx-trigger="keyup changed delay:500ms"
+                                  hx-post="/agent-factory/preview"
+                                  hx-vals='js:{"name": document.getElementById("agent-name").value}'
+                                  hx-include="[name='description']"
+                                  hx-target="#code-preview"
+                                  class="w-full bg-surface-container-lowest text-on-surface p-4 rounded-md border-none focus:ring-1 focus:ring-primary-dim text-sm leading-relaxed resize-none font-body"></textarea>
+                    </div>
+                </div>
+
+                <div class="mt-6 flex gap-3">
+                    <button hx-post="/agent-factory/publish"
+                            hx-vals='js:{"name": document.getElementById("agent-name").value}'
+                            hx-include="[name='description'],[name='instructions']"
+                            hx-target="#toast-container"
+                            hx-swap="beforeend"
+                            class="flex-1 py-3 px-4 bg-tertiary-fixed text-on-tertiary-fixed font-bold rounded-lg press-scale hover:opacity-90 bloom-lime-box flex items-center justify-center gap-2">
+                        <span class="material-symbols-outlined text-sm">publish</span>
+                        Publicar Agente
+                    </button>
+                    <button hx-post="/agent-factory/preview"
+                            hx-vals='js:{"name": document.getElementById("agent-name").value}'
+                            hx-include="[name='description'],[name='instructions']"
+                            hx-target="#code-preview"
+                            class="px-6 py-3 border border-outline-variant/30 text-on-surface font-semibold rounded-lg hover:bg-surface-container-highest transition-all">
+                        Preview
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right: Code preview + playground -->
+        <section class="flex-1 bg-surface flex flex-col p-6 gap-6 overflow-y-auto no-scrollbar">
+            <!-- Code preview -->
+            <div class="bg-surface-container-high rounded-xl overflow-hidden border border-outline-variant/10 shadow-2xl">
+                <div class="flex items-center justify-between px-5 py-3 bg-surface-container-highest/50 border-b border-outline-variant/5">
+                    <div class="flex items-center gap-4">
+                        <span class="text-[11px] uppercase tracking-widest font-bold text-on-surface-variant">Code Preview</span>
+                        <span class="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold">PYTHON</span>
+                    </div>
+                    <button onclick="navigator.clipboard.writeText(document.getElementById('code-preview').innerText)"
+                            class="text-on-surface-variant hover:text-on-surface transition-colors">
+                        <span class="material-symbols-outlined text-sm">content_copy</span>
+                    </button>
+                </div>
+                <div id="code-preview" class="p-6 bg-surface-container-lowest font-mono text-xs leading-relaxed overflow-x-auto min-h-[180px]">
+                    <span class="text-on-surface-variant">Preencha os campos ao lado para gerar o código do agente...</span>
+                </div>
+            </div>
+
+            <!-- Playground -->
+            <div class="flex-1 flex flex-col gap-4">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-lg font-headline font-bold tracking-tight">Live Playground</h3>
+                    <div class="flex items-center gap-1.5 px-3 py-1 rounded-full bg-tertiary-fixed/10 border border-tertiary-fixed/20">
+                        <span class="w-1.5 h-1.5 rounded-full bg-tertiary-fixed dot-pulse"></span>
+                        <span class="text-[10px] font-bold text-tertiary-fixed tracking-wide uppercase">Ready</span>
+                    </div>
+                </div>
+                <div class="flex-1 grid grid-cols-2 gap-4">
+                    <div class="bg-surface-container-low rounded-xl border border-outline-variant/10 p-5 flex flex-col">
+                        <label class="text-[10px] uppercase tracking-widest text-on-surface-variant font-bold mb-3">Input (Simulado)</label>
+                        <textarea id="playground-input" rows="5"
+                                  placeholder='{"message": "Teste o agente aqui..."}'
+                                  class="flex-1 bg-surface-container-lowest/50 rounded-lg p-4 font-mono text-xs text-on-surface-variant/80 border-none resize-none focus:ring-1 focus:ring-primary/40"></textarea>
+                        <button class="mt-4 w-full py-2 rounded bg-surface-container-highest text-[11px] font-bold uppercase tracking-widest hover:bg-surface-bright transition-colors press-scale">
+                            Send Packet
+                        </button>
+                    </div>
+                    <div class="bg-surface-container-low rounded-xl border border-outline-variant/10 p-5 flex flex-col">
+                        <label class="text-[10px] uppercase tracking-widest text-on-surface-variant font-bold mb-3">Agent Response</label>
+                        <div class="flex-1 bg-surface-container-lowest border border-tertiary-fixed/20 rounded-lg p-4 font-mono text-xs text-on-surface overflow-y-auto">
+                            <span class="text-on-surface-variant">Aguardando input...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Footer status bar -->
+    <footer class="h-10 bg-surface-container-lowest border-t border-outline-variant/10 px-6 flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-on-surface-variant flex-shrink-0">
+        <div class="flex items-center gap-8">
+            <div class="flex items-center gap-2"><span class="text-tertiary-fixed">Agents Core:</span><span class="text-on-surface font-bold">{{ agents|length }}</span></div>
+            <div class="flex items-center gap-2"><span class="text-primary">Model:</span><span class="text-on-surface font-bold">Groq llama-3.3-70b</span></div>
+        </div>
+        <div class="flex items-center gap-4">
+            <div class="flex items-center gap-2">
+                <span class="w-1.5 h-1.5 rounded-full bg-tertiary-fixed shadow-[0_0_4px_#c5fe00]"></span>
+                <span>Factory Active</span>
+            </div>
+        </div>
+    </footer>
+</div>
+{% endblock %}

@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="p-8 space-y-8">
+
+    <!-- Stats Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 anim-stagger">
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover-lift anim-fade-in-up">
+            <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-4">Agentes ativos</div>
+            <div class="flex items-end justify-between">
+                <div class="text-4xl font-bold font-headline tracking-tighter">{{ agent_count }}</div>
+                <div class="text-tertiary-fixed text-xs font-medium flex items-center gap-1">
+                    <span class="material-symbols-outlined text-sm">trending_up</span> Core
+                </div>
+            </div>
+        </div>
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover-lift anim-fade-in-up">
+            <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-4">Tarefas hoje</div>
+            <div class="flex items-end justify-between">
+                <div class="text-4xl font-bold font-headline tracking-tighter">{{ tasks_today }}</div>
+                <div class="text-on-surface-variant text-xs font-medium">Ativas</div>
+            </div>
+        </div>
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover-lift anim-fade-in-up">
+            <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-4">Notas no vault</div>
+            <div class="flex items-end justify-between">
+                <div class="text-4xl font-bold font-headline tracking-tighter">—</div>
+                <div class="text-primary text-xs font-medium">Vault</div>
+            </div>
+        </div>
+        <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover-lift anim-fade-in-up">
+            <div class="text-[10px] uppercase tracking-widest text-on-surface-variant mb-4">Workflows</div>
+            <div class="flex items-end justify-between">
+                <div class="text-4xl font-bold font-headline tracking-tighter">{{ "%02d"|format(workflow_count) }}</div>
+                <div class="text-on-surface-variant text-xs font-medium">Salvos</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Agents + System Health -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div class="lg:col-span-2 space-y-3">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-bold font-headline tracking-tight">Agentes Ativos</h2>
+                <a href="/chat" class="text-xs text-primary font-medium hover:underline">Ver todos</a>
+            </div>
+            {% for name, factory in agents.items() %}
+            <div class="bg-surface-container-high p-4 rounded-lg flex items-center justify-between group hover:bg-surface-variant transition-colors anim-fade-in-up hover-lift">
+                <div class="flex items-center gap-4">
+                    <div class="w-10 h-10 rounded-full bg-tertiary-fixed/10 flex items-center justify-center text-tertiary-fixed">
+                        <span class="material-symbols-outlined">smart_toy</span>
+                    </div>
+                    <div>
+                        <div class="font-bold text-sm tracking-tight">{{ name }}</div>
+                        <div class="flex items-center gap-2 mt-0.5">
+                            <span class="w-1.5 h-1.5 rounded-full bg-tertiary-fixed bloom-lime"></span>
+                            <span class="text-[10px] text-tertiary-fixed uppercase font-bold tracking-wider">online</span>
+                        </div>
+                    </div>
+                </div>
+                <a href="/chat?agent={{ name }}" class="p-2 rounded bg-surface-container-lowest text-on-surface-variant hover:text-tertiary-fixed transition-colors">
+                    <span class="material-symbols-outlined text-lg">chat</span>
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="bg-surface-container-low rounded-xl p-6 border border-outline-variant/5">
+            <h2 class="text-lg font-bold font-headline tracking-tight mb-6">System Health</h2>
+            <div class="space-y-6">
+                <div>
+                    <div class="flex justify-between text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">
+                        <span>LLM Backend</span><span class="text-tertiary-fixed">Groq</span>
+                    </div>
+                    <div class="h-1 w-full bg-surface-container-highest rounded-full overflow-hidden">
+                        <div class="h-full bg-tertiary-fixed w-[90%]"></div>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex justify-between text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">
+                        <span>Vault Storage</span><span class="text-on-surface">Local</span>
+                    </div>
+                    <div class="h-1 w-full bg-surface-container-highest rounded-full overflow-hidden">
+                        <div class="h-full bg-primary w-[40%]"></div>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex justify-between text-[10px] uppercase tracking-widest text-on-surface-variant mb-2">
+                        <span>SQLite DB</span><span class="text-on-surface">workspace.db</span>
+                    </div>
+                    <div class="h-1 w-full bg-surface-container-highest rounded-full overflow-hidden">
+                        <div class="h-full bg-primary w-[20%]"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Workflows -->
+    <div class="space-y-4">
+        <div class="flex items-center justify-between">
+            <h2 class="text-xl font-bold font-headline tracking-tight">Workflows Rápidos</h2>
+            <a href="/workflows" class="text-xs text-primary font-medium hover:underline">Ver todos</a>
+        </div>
+        <div hx-get="/workflows/list" hx-trigger="load" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="col-span-2 py-8 text-center text-on-surface-variant text-sm">Carregando workflows...</div>
+        </div>
+    </div>
+
+</div>
+
+<!-- FAB -->
+<div class="fixed bottom-8 right-8 z-50">
+    <a href="/chat" class="w-14 h-14 bg-tertiary-fixed text-on-tertiary-fixed rounded-full shadow-2xl flex items-center justify-center hover:scale-105 transition-transform active:scale-95 bloom-lime-box">
+        <span class="material-symbols-outlined text-2xl">add</span>
+    </a>
+</div>
+{% endblock %}

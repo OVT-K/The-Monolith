@@ -1,0 +1,114 @@
+<aside id="sidebar" class="w-64 flex-shrink-0 bg-[#131313] border-r border-outline-variant/10 flex flex-col z-40 fixed h-screen sidebar-transition">
+    <div class="p-6">
+        <div class="flex items-center gap-3 mb-8">
+            <div class="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                <span class="text-primary font-black text-xl font-headline">M</span>
+            </div>
+            <div class="sidebar-label">
+                <h2 class="text-lg font-black text-[#e7e5e4] font-headline tracking-tighter uppercase">Monolith</h2>
+                <p class="text-[10px] text-on-surface-variant font-mono uppercase tracking-widest">v1.0.42-stable</p>
+            </div>
+            <button id="sidebar-toggle" class="ml-auto text-on-surface-variant hover:text-on-surface transition-colors p-1">
+                <span class="material-symbols-outlined text-sm">menu</span>
+            </button>
+        </div>
+
+        <a href="/chat" class="sidebar-label w-full py-3 mb-6 bg-tertiary-fixed text-on-tertiary-fixed font-bold rounded-lg flex items-center justify-center gap-2 hover:opacity-90 transition-all press-scale text-sm">
+            <span class="material-symbols-outlined text-sm">add</span>
+            Nova Sessão
+        </a>
+
+        <nav class="space-y-1 font-body text-sm font-medium tracking-wide">
+            <p class="sidebar-label text-[10px] uppercase tracking-[0.2em] text-on-surface-variant/40 font-bold px-4 mb-2 mt-4">Visão Geral</p>
+            <a href="/"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'overview' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">grid_view</span>
+                <span class="sidebar-label">Visão Geral</span>
+            </a>
+            <a href="/dashboard"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'dashboard' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">dashboard</span>
+                <span class="sidebar-label">Dashboard</span>
+            </a>
+
+            <p class="sidebar-label text-[10px] uppercase tracking-[0.2em] text-on-surface-variant/40 font-bold px-4 mb-2 mt-6">Agentes</p>
+            <a href="/chat"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'chat' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">smart_toy</span>
+                <span class="sidebar-label">Chat</span>
+            </a>
+            <a href="/kanban"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'kanban' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">view_kanban</span>
+                <span class="sidebar-label">Kanban</span>
+            </a>
+            <a href="/workflows"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'workflows' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">account_tree</span>
+                <span class="sidebar-label">Workflows</span>
+            </a>
+
+            <p class="sidebar-label text-[10px] uppercase tracking-[0.2em] text-on-surface-variant/40 font-bold px-4 mb-2 mt-6">Módulos</p>
+            <a href="/projects"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'projects' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">folder_open</span>
+                <span class="sidebar-label">Projetos</span>
+            </a>
+            <a href="/knowledge"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'knowledge' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">menu_book</span>
+                <span class="sidebar-label">Conhecimento</span>
+            </a>
+            <a href="/module/marketing"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out text-[#e7e5e4]/30 cursor-default">
+                <span class="material-symbols-outlined">campaign</span>
+                <span class="sidebar-label">Marketing</span>
+                <span class="sidebar-label ml-auto text-[8px] uppercase tracking-widest bg-surface-container-highest px-1.5 py-0.5 rounded-full">Em breve</span>
+            </a>
+            <a href="/module/financeiro"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out text-[#e7e5e4]/30 cursor-default">
+                <span class="material-symbols-outlined">payments</span>
+                <span class="sidebar-label">Financeiro</span>
+                <span class="sidebar-label ml-auto text-[8px] uppercase tracking-widest bg-surface-container-highest px-1.5 py-0.5 rounded-full">Em breve</span>
+            </a>
+
+            <p class="sidebar-label text-[10px] uppercase tracking-[0.2em] text-on-surface-variant/40 font-bold px-4 mb-2 mt-6">Factories</p>
+            <a href="/agent-factory"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'agent_factory' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">precision_manufacturing</span>
+                <span class="sidebar-label">Agent Factory</span>
+            </a>
+            <a href="/skills-factory"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'skills_factory' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">build</span>
+                <span class="sidebar-label">Skills Factory</span>
+            </a>
+            <a href="/integrations"
+               class="flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 ease-out
+                      {% if active_page == 'integrations' %}bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] rounded-r-none{% else %}text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4]{% endif %}">
+                <span class="material-symbols-outlined">hub</span>
+                <span class="sidebar-label">Integrações</span>
+            </a>
+        </nav>
+    </div>
+
+    <div class="mt-auto p-6 space-y-1 font-body text-sm font-medium tracking-wide border-t border-outline-variant/10">
+        <a class="flex items-center gap-3 px-4 py-3 rounded-lg text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4] transition-all" href="#">
+            <span class="material-symbols-outlined">description</span>
+            <span class="sidebar-label">Docs</span>
+        </a>
+        <a class="flex items-center gap-3 px-4 py-3 rounded-lg text-[#e7e5e4]/50 hover:bg-[#191a1a] hover:text-[#e7e5e4] transition-all" href="#">
+            <span class="material-symbols-outlined">help_outline</span>
+            <span class="sidebar-label">Suporte</span>
+        </a>
+    </div>
+</aside>

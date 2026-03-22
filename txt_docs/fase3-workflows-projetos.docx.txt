@@ -1,0 +1,129 @@
+Agent Workspace Platform
+Fase 3 — Workflows + Projetos
+Documento Tecnico + Prompts Cursor Agent Mode
+Duracao: ~1.5 semanas
+Pre-requisito: Fase 2 completa
+Entregaveis: Workflow Builder, Projetos/Roadmap, Busca Global, Gestao de Erros
+Sumario
+Parte 1 — Documento Tecnico
+1. Workflow Builder
+Pipelines multi-agent com canvas visual, condicoes, agendamento e historico.
+POST /workflows
+Cria workflow com {name, steps, schedule}
+POST /workflows/{id}/run
+Executa imediatamente, retorna run_id
+PUT /workflows/{id}/pause
+Pausa no passo atual
+PUT /workflows/{id}/resume
+Retoma do passo onde pausou
+GET /events/workflows/{run_id} (SSE)
+step.started, step.done, step.error, run.done
+Logica de execucao WorkflowRunner
+Carrega steps do banco
+Para cada step: executa agente com mensagem + contexto acumulado anterior
+Avalia condicao: next_agent = cond.next_true ou next_false
+Salva resultado no context — proximo step recebe como contexto
+Ao concluir: salva em vault/workflows/{nome}-{data}.md
+uv add apscheduler — APScheduler no lifespan do FastAPI
+2. Projetos e Roadmap
+Projetos sao derivados do vault. Nao ha tabela no banco. O modulo le vault/projetos/ e faz parse dos README.md.
+GET /projects
+Lista projetos de vault/projetos/*/README.md
+POST /projects/{id}/roadmap/prioritize
+Roadmap Agent recalcula RICE
+POST /projects/{id}/adrs
+Cria ADR em vault/decisoes/
+3. Busca Global Cmd+K
+GET /search?q=&types=notes,tasks,sessions
+Notas: LanceDB semantico. Tarefas: LIKE no banco. Sessoes: busca no agno.db
+EventListener keydown: if(metaKey && key===k) openSearch()
+4. Gestao de Erros
+Groq rate limit/timeout
+Fallback automatico para Gemini com log no SSE
+Gemini tambem falha
+Retry com backoff. Apos 3 tentativas: status=error
+Task travada
+Worker cancela apos timeout. Motivo salvo no banco.
+PUT /tasks/{id}/retry recoloca na fila com retry_count=0
+Parte 2 — Prompts Cursor Agent Mode
+Fase 2 deve estar completa. Execute os prompts nesta ordem.
+Prompt 1 — Workflow Runner
+  Prompt 1 — Workflow Runner
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer acao.
+TAREFA: Motor de execucao de workflows.
+1. uv add apscheduler
+2. Crie api/workflows/runner.py com WorkflowRunner:
+   async def run(run_id: str) -> None
+     Para cada step:
+       Emite SSE step.started
+       Executa agente com task + contexto acumulado anterior
+       Avalia condicao: next = cond.next_true ou cond.next_false
+       Salva resultado em run.context
+       Emite SSE step.done
+     Ao finalizar: salva em vault/workflows/{nome}-{data}.md, emite run.done
+3. Crie api/workflows/scheduler.py: start, stop, schedule(id, cron), unschedule(id)
+4. Crie api/routers/workflows.py com todos os endpoints.
+   SSE GET /events/workflows/{run_id}: asyncio.Queue por run_id.
+5. Crie workspace/modules/workflows.html com 4 abas:
+   Builder, Historico, Templates, Agenda
+   Builder: SortableJS, canvas horizontal, log SSE ao vivo
+6. Testes: workflow 2 agentes executa em sequencia com contexto.
+   Pausa preserva estado. Resume continua do passo correto.
+ 
+Prompt 2 — Projetos e Roadmap
+  Prompt 2 — Projetos e Roadmap
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer acao.
+TAREFA: Modulo Projetos e Roadmap.
+1. Crie api/services/projects_service.py:
+   list_projects: le vault/projetos/*/README.md
+   get_roadmap: le ideias/, bugs/, inbox/ e retorna items com rice_score
+   prioritize_roadmap: executa Roadmap Agent
+   create_adr: cria vault/decisoes/{slug}.md com frontmatter
+2. Crie api/routers/projects.py com todos os endpoints.
+3. Crie workspace/modules/projects.html com 4 abas:
+   Dashboard, Roadmap (3 colunas RICE), Timeline (Gantt), ADRs
+4. Botao Priorizar com IA:
+   hx-post="/projects/{id}/roadmap/prioritize"
+   hx-target="#roadmap-content" hx-indicator="#spinner"
+5. Testes: list_projects retorna projetos reais. ADR cria arquivo no vault.
+ 
+Prompt 3 — Busca Global e Gestao de Erros
+  Prompt 3 — Busca Global e Gestao de Erros
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer acao.
+TAREFA: Busca Global Cmd+K e tratamento de erros dos agentes.
+PARTE A — BUSCA GLOBAL
+1. Crie api/routers/search.py:
+   GET /search?q=&types=notes,tasks,sessions
+   Retorna: {results: [{type, title, path_or_id, excerpt, score}]}
+2. Crie workspace/components/search.html: overlay oculto + input SSE
+3. Em workspace/base.html adicione o listener:
+   document.addEventListener("keydown", e => {
+     if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+       e.preventDefault()
+       document.getElementById("search-overlay").style.display = "flex"
+       document.getElementById("search-input").focus()
+     }
+     if (e.key === "Escape") document.getElementById("search-overlay").style.display = "none"
+   })
+PARTE B — GESTAO DE ERROS
+4. Em api/queue/worker.py: se Groq falha com RateLimitError ou TimeoutError,
+   troca para Gemini e tenta novamente antes do retry com backoff.
+5. PUT /tasks/{id}/retry no router kanban.
+   Card com status=error mostra botao Tentar novamente.
+6. Testes: busca retorna resultados reais. Retry funciona.
+ 
+Prompt 4 — Validacao Fase 3
+  Prompt 4 — Validacao Fase 3
+Todos os prompts da Fase 3 concluidos.
+1. Adicione APScheduler ao lifespan do agent_os.py.
+2. app.include_router para: workflows, projects, search.
+3. Checklist:
+   [ ] Workflow de 3 agentes com contexto passado entre etapas
+   [ ] Pausa e retomada funcionam
+   [ ] Roadmap Agent prioriza com RICE real
+   [ ] Cmd+K abre busca com resultados
+   [ ] Card com erro, retry reexecuta
+4. uv run pytest tests/ -v
+5. git commit -m "Fase 3 completa: Workflows, Projetos, Busca, Erros"
+ 
+Agent Workspace  Fase 3 — Workflows + Projetos — 2026

@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Visão Geral{% endblock %}
+
+{% block content %}
+<div class="p-8 anim-fade-in-up">
+
+    <!-- Hero -->
+    <section class="mb-10 flex flex-col md:flex-row gap-6 items-end justify-between">
+        <div class="space-y-1">
+            <p class="font-headline font-medium uppercase tracking-[0.2em] text-xs text-primary/60">System Observer</p>
+            <h2 class="text-5xl font-headline font-bold tracking-tighter">Global Node Status</h2>
+        </div>
+        <div class="flex items-center gap-8 bg-surface-container-low p-6 rounded-xl border border-outline-variant/10">
+            <div class="text-right">
+                <p class="text-[10px] font-headline uppercase tracking-widest text-on-surface-variant">System Health</p>
+                <p class="text-2xl font-headline font-bold text-tertiary-fixed">{{ agents|length }} Agentes</p>
+            </div>
+            <div class="h-12 w-[1px] bg-outline-variant/30"></div>
+            <div class="flex flex-col gap-1">
+                <div class="flex gap-1">
+                    {% for i in range(agents|length) %}
+                    <div class="w-1.5 h-6 bg-tertiary-fixed rounded-full"></div>
+                    {% endfor %}
+                </div>
+                <span class="text-[9px] font-headline text-on-surface-variant/60 uppercase text-center">Agents Online</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Bento Grid -->
+    <div class="grid grid-cols-12 gap-6">
+
+        <!-- Summary Stats -->
+        <div class="col-span-12 lg:col-span-4 grid grid-cols-1 gap-6 anim-stagger">
+            <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover-lift anim-fade-in-up">
+                <div class="flex justify-between items-start mb-4">
+                    <span class="material-symbols-outlined text-tertiary-fixed bg-tertiary-fixed/10 p-2 rounded-lg">bolt</span>
+                    <span class="text-[10px] font-headline text-tertiary-fixed font-bold tracking-widest uppercase">Live Now</span>
+                </div>
+                <p class="text-[11px] font-headline uppercase tracking-widest text-on-surface-variant mb-1">Agentes Ativos</p>
+                <div class="flex items-baseline gap-2">
+                    <h3 class="text-4xl font-headline font-bold text-on-surface">{{ agents|length }}</h3>
+                    <span class="text-tertiary-fixed text-xs font-headline">Core</span>
+                </div>
+            </div>
+            <a href="/chat" class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover-lift anim-fade-in-up block">
+                <div class="flex justify-between items-start mb-4">
+                    <span class="material-symbols-outlined text-primary bg-primary/10 p-2 rounded-lg">smart_toy</span>
+                    <span class="text-[10px] font-headline text-on-surface-variant font-bold tracking-widest uppercase">Agentes</span>
+                </div>
+                <p class="text-[11px] font-headline uppercase tracking-widest text-on-surface-variant mb-1">Conversar</p>
+                <p class="text-lg font-headline font-bold text-on-surface">Abrir Chat →</p>
+            </a>
+            <a href="/kanban" class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5 hover-lift anim-fade-in-up block">
+                <div class="flex justify-between items-start mb-4">
+                    <span class="material-symbols-outlined text-on-surface-variant bg-surface-container-highest p-2 rounded-lg">view_kanban</span>
+                </div>
+                <p class="text-[11px] font-headline uppercase tracking-widest text-on-surface-variant mb-1">Tarefas</p>
+                <p class="text-lg font-headline font-bold text-on-surface">Ver Kanban →</p>
+            </a>
+        </div>
+
+        <!-- Activity Stream -->
+        <div class="col-span-12 lg:col-span-8 bg-surface-container-low rounded-xl border border-outline-variant/5 flex flex-col">
+            <div class="p-6 border-b border-outline-variant/10 flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <span class="material-symbols-outlined text-on-surface-variant">terminal</span>
+                    <h4 class="font-headline font-bold text-lg tracking-tight">Agentes Disponíveis</h4>
+                </div>
+                <div class="flex items-center gap-2 px-3 py-1 bg-surface-container-highest rounded-md text-[10px] font-headline uppercase tracking-widest text-on-surface-variant">
+                    <span class="w-2 h-2 rounded-full bg-tertiary-fixed shadow-[0_0_8px_#c5fe00] dot-pulse"></span>
+                    Live
+                </div>
+            </div>
+            <div class="divide-y divide-outline-variant/10">
+                {% for category, names in categorized_agents.items() %}
+                <div class="px-6 py-2 bg-surface-container-highest/20 border-y border-outline-variant/5 mt-2 first:mt-0">
+                    <h5 class="text-[9px] font-bold uppercase tracking-[0.2em] text-tertiary-fixed">{{ category }}</h5>
+                </div>
+                {% for name in names %}
+                <div class="px-6 py-4 flex items-center gap-6 hover:bg-surface-container-high transition-colors group anim-fade-in-up">
+                    <div class="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                        <span class="material-symbols-outlined text-primary text-sm">smart_toy</span>
+                    </div>
+                    <div class="flex-1">
+                        <p class="text-sm font-body text-on-surface font-medium">{{ name }}</p>
+                        <div class="flex items-center gap-2 mt-0.5">
+                            <span class="w-1.5 h-1.5 rounded-full bg-tertiary-fixed bloom-lime"></span>
+                            <span class="text-[10px] text-tertiary-fixed uppercase font-bold tracking-wider">online</span>
+                        </div>
+                    </div>
+                    <a href="/chat?agent={{ name }}" class="p-2 rounded bg-surface-container-lowest text-on-surface-variant hover:text-tertiary-fixed transition-colors opacity-0 group-hover:opacity-100">
+                        <span class="material-symbols-outlined text-lg">chat</span>
+                    </a>
+                </div>
+                {% endfor %}
+                {% endfor %}
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- Floating HUD -->
+<div class="fixed bottom-8 right-8 z-50">
+    <div class="flex items-center gap-4 bg-background/80 backdrop-blur-xl p-3 px-6 rounded-full border border-tertiary-fixed/20 shadow-2xl">
+        <span class="text-[10px] font-headline font-bold uppercase tracking-widest text-on-surface">Orchestration Active</span>
+        <span class="w-2 h-2 rounded-full bg-tertiary-fixed bloom-lime dot-pulse"></span>
+    </div>
+</div>
+{% endblock %}

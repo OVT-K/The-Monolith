@@ -1,0 +1,147 @@
+Agent Workspace Platform
+Fase 2 — Core da Plataforma
+Documento Tecnico + Prompts Cursor Agent Mode
+Duracao: ~2 semanas
+Pre-requisito: Fase 1 completa
+Entregaveis: Dashboard, Chat, Kanban, Notificacoes
+Sumario
+Parte 1 — Documento Tecnico
+1. Dashboard
+Primeiro modulo visivel. Agrega estado em tempo real de todos os outros modulos via SSE.
+Endpoints
+GET /dashboard/stats
+agents_active, tasks_today, tasks_done, notes_count, next_milestone
+GET /dashboard/agents
+Lista agentes com status online/idle e ultima sessao
+GET /dashboard/tasks/recent
+Ultimas 10 tarefas por updated_at DESC
+GET /events/dashboard (SSE)
+Emite stats.updated a cada 30s
+Frontend — workspace/modules/dashboard.html
+4 stat cards (HTMX polling a cada 30s)
+Lista de agentes com status e botao chat
+Tarefas recentes com badge e link para kanban
+Workflows com botao Executar
+2. Chat
+Streaming real de tokens via SSE. Salvamento automatico no vault.
+Formato SSE
+data: {"type":"chunk","content":"texto parcial"}
+data: {"type":"source","path":"vault/decisoes/foo.md"}
+data: {"type":"saved","vault_path":"vault/chat-logs/2026-03-20.md"}
+data: {"type":"done","session_id":"uuid"}
+Hooks de salvamento automatico (api/vault/hooks.py)
+auto_save_hook: salva em vault/chat-logs/YYYY-MM-DD-{agente}.md
+detect_content_hook: detecta tipo (decisao/pesquisa/bug) e salva na pasta correta
+session_end_hook: sumario estruturado em vault/projetos/{nome}/logs/
+Streaming SSE requer EventSource no JS ou hx-ext=sse no HTMX.
+3. Kanban por agente
+Cada coluna e um agente. Status da tarefa fica dentro do card.
+Endpoints
+GET /tasks
+Filtros: agent, project, priority, status
+POST /tasks
+Cria e enfileira. Body: agent, title, message, project, priority
+PUT /tasks/{id}/agent
+Reatribui tarefa — dispara SSE task.updated
+GET /events/kanban (SSE)
+task.created, task.updated, task.completed por user_id
+SortableJS via CDN para drag and drop real entre colunas
+dragend: PUT /tasks/{id}/agent com novo agente
+4. Notificacoes
+task_done
+Tarefa concluida com link para o card
+task_error
+Agente falhou apos retries
+vault_saved
+Nota salva automaticamente no vault
+agent_published
+Novo agente publicado via Agent Factory
+Parte 2 — Prompts Cursor Agent Mode
+Fase 1 deve estar completa. Execute os prompts nesta ordem.
+Prompt 1 — Dashboard
+  Prompt 1 — Dashboard
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer acao.
+Fase 1 concluida.
+TAREFA: Implementar o modulo Dashboard.
+1. Crie api/routers/dashboard.py com:
+   GET /dashboard/stats — agents_active, tasks_today, tasks_done, notes_count
+   GET /dashboard/agents — lista agentes do agent_factory.py com name, color, status
+   GET /dashboard/tasks/recent — ultimas 10 tasks por updated_at DESC
+   GET /dashboard/workflows — workflows com ultimo run_status
+2. Crie api/services/dashboard_service.py.
+   Todas as queries filtram por user_id (request.state.user_id).
+3. Crie workspace/modules/dashboard.html:
+   - 4 stat cards: hx-get="/dashboard/stats" hx-trigger="load, every 30s"
+   - Lista agentes: botao chat com hx-get="/modules/chat?agent={nome}"
+   - Tarefas recentes: hx-get="/dashboard/tasks/recent" hx-trigger="load"
+4. app.include_router(dashboard_router, prefix="/dashboard")
+5. Testes: stats retorna todos campos. Dados filtrados por user_id.
+ 
+Prompt 2 — Chat com SSE
+  Prompt 2 — Chat com SSE
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer acao.
+TAREFA: Chat com streaming real de tokens.
+1. Crie api/routers/chat.py:
+   POST /chat/{agente} — StreamingResponse text/event-stream
+   GET /chat/sessions — lista sessoes do usuario
+   POST /chat/delegate — cria task async, retorna task_id
+2. Crie api/services/chat_service.py:
+   async def stream_agent(agent, message, user_id) -> AsyncGenerator
+     Executa agent.arun(message, stream=True)
+     yield eventos SSE: chunk, source, saved, done
+3. Crie api/vault/hooks.py com auto_save_hook e detect_content_hook.
+4. Crie workspace/modules/chat.html:
+   Streaming via EventSource:
+   const es = new EventSource("/chat/"+agente)
+   es.onmessage = (e) => { appendChunk(JSON.parse(e.data)) }
+   Tabs de sessoes, input Enter/Shift+Enter, botao Delegar
+5. Testes: stream retorna eventos, hook salva vault, delegate cria task.
+ 
+Prompt 3 — Kanban por agente
+  Prompt 3 — Kanban por agente
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer acao.
+TAREFA: Kanban com drag and drop entre colunas de agentes.
+1. Crie api/routers/kanban.py com CRUD completo de tasks.
+   PUT /tasks/{id}/agent reatribui agente e emite SSE.
+   GET /events/kanban (SSE) emite task.created/updated/completed.
+2. Crie workspace/modules/kanban.html:
+   SortableJS de cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js
+   new Sortable(col, {group:"tasks", onEnd: (evt) => {
+     fetch("/tasks/"+evt.item.dataset.id+"/agent", {
+       method:"PUT", body: JSON.stringify({agent: novaColuna})})
+   }})
+   Cards expandiveis com checklist de subtarefas.
+   Toast via SSE quando task.completed.
+3. Testes: criar task persiste, drag atualiza agente no banco.
+ 
+Prompt 4 — Notificacoes
+  Prompt 4 — Notificacoes
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer acao.
+TAREFA: Sistema de notificacoes unificado.
+1. Crie api/routers/notifications.py:
+   GET /notifications, PUT /{id}/read, PUT /read-all
+   GET /events/notifications (SSE)
+2. Crie api/services/notification_service.py:
+   async def create(user_id, type, title, body) -> Notification
+3. Integre nos workers:
+   task_worker ao concluir -> create(type="task_done")
+   task_worker ao falhar -> create(type="task_error")
+4. Componente topbar: sino com badge SSE, dropdown com ultimas 10.
+5. Testes: worker cria notificacao. Filtrada por user_id.
+ 
+Prompt 5 — Validacao Fase 2
+  Prompt 5 — Validacao Fase 2
+Todos os prompts da Fase 2 concluidos.
+1. workspace/base.html com sidebar e topbar completos.
+2. GET /modules/{nome} para: dashboard, chat, kanban.
+3. Checklist:
+   [ ] Dashboard mostra dados reais em tempo real
+   [ ] Chat com streaming visivel de tokens
+   [ ] Resposta salva automaticamente no vault
+   [ ] Delegar cria card no kanban em tempo real
+   [ ] Drag and drop entre colunas de agentes funciona
+   [ ] Notificacao aparece ao concluir tarefa
+4. uv run pytest tests/ -v
+5. git commit -m "Fase 2 completa: Dashboard, Chat, Kanban, Notificacoes"
+ 
+Agent Workspace  Fase 2 — Core da Plataforma — 2026

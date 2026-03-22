@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ module_name }}{% endblock %}
+
+{% block content %}
+<div class="flex-1 flex items-center justify-center p-12 h-[calc(100vh-4rem)]">
+    <div class="text-center max-w-lg anim-fade-in-up">
+        <div class="w-20 h-20 rounded-2xl bg-surface-container-high border border-outline-variant/10 flex items-center justify-center mx-auto mb-6">
+            <span class="material-symbols-outlined text-on-surface-variant text-4xl">{{ module_icon }}</span>
+        </div>
+        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container-high border border-outline-variant/20 mb-4">
+            <span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+            <span class="text-[10px] uppercase tracking-widest font-bold text-secondary">Em desenvolvimento · {{ module_phase }}</span>
+        </div>
+        <h2 class="text-3xl font-headline font-bold tracking-tight mb-3">{{ module_name }}</h2>
+        <p class="text-on-surface-variant text-base mb-8">{{ module_description }}</p>
+        <div class="bg-surface-container-low rounded-xl border border-outline-variant/5 p-6 text-left space-y-3">
+            <p class="text-[10px] uppercase tracking-widest font-bold text-on-surface-variant mb-3">Planejado para</p>
+            <div class="flex items-center gap-3">
+                <span class="material-symbols-outlined text-secondary text-sm">schedule</span>
+                <span class="text-sm text-on-surface">{{ module_phase }} do roadmap de desenvolvimento</span>
+            </div>
+            <div class="flex items-center gap-3">
+                <span class="material-symbols-outlined text-primary text-sm">info</span>
+                <span class="text-sm text-on-surface">Consulte a seção Projetos → Roadmap para o cronograma completo.</span>
+            </div>
+        </div>
+        <a href="/projects" class="inline-flex items-center gap-2 mt-6 px-4 py-2 bg-surface-container-high border border-outline-variant/20 rounded-lg text-sm text-on-surface hover:border-primary/40 hover:text-primary transition-all press-scale">
+            <span class="material-symbols-outlined text-sm">map</span>
+            Ver Roadmap
+        </a>
+    </div>
+</div>
+{% endblock %}

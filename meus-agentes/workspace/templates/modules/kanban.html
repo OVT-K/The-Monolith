@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Kanban{% endblock %}
+
+{% block content %}
+<div class="p-8 flex flex-col gap-6 h-[calc(100vh-4rem)] overflow-hidden">
+
+    <div class="flex items-center justify-between">
+        <div>
+            <h2 class="text-2xl font-bold font-headline tracking-tight">Kanban de Tarefas</h2>
+            <p class="text-sm text-on-surface-variant">Tarefas delegadas a agentes — atualização automática</p>
+        </div>
+        <div class="flex items-center gap-3">
+            <span class="text-[10px] text-on-surface-variant uppercase tracking-widest font-bold">Auto-refresh 3s</span>
+            <span class="w-2 h-2 rounded-full bg-tertiary-fixed bloom-lime dot-pulse"></span>
+        </div>
+    </div>
+
+    <!-- Columns -->
+    <div id="kanban-board"
+         hx-get="/kanban/cards"
+         hx-trigger="load, every 3s"
+         hx-swap="innerHTML"
+         class="flex-1 overflow-y-auto no-scrollbar flex gap-6 min-h-0">
+        <div class="flex-1 flex items-center justify-center text-on-surface-variant">
+            <div class="text-center">
+                <span class="material-symbols-outlined text-4xl mb-3 dot-pulse">view_kanban</span>
+                <p class="text-sm">Carregando tarefas...</p>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

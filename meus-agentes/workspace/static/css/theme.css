@@ -1,0 +1,204 @@
+:root {
+    /* Surface hierarchy */
+    --surface: #0e0e0e;
+    --surface-dim: #0e0e0e;
+    --surface-bright: #2c2c2c;
+    --surface-container-lowest: #000000;
+    --surface-container-low: #131313;
+    --surface-container: #191a1a;
+    --surface-container-high: #1f2020;
+    --surface-container-highest: #252626;
+    --surface-variant: #252626;
+
+    /* Primary (Blue-Steel) */
+    --primary: #b0c6ff;
+    --primary-dim: #9bb8ff;
+    --primary-container: #00429b;
+    --primary-fixed: #d9e2ff;
+    --primary-fixed-dim: #c5d4ff;
+    --on-primary: #003c8e;
+    --on-primary-container: #bfd0ff;
+    --on-primary-fixed: #003b8c;
+    --on-primary-fixed-variant: #0055c4;
+    --inverse-primary: #0059cb;
+
+    /* Secondary (Neutral warm) */
+    --secondary: #9f9d9d;
+    --secondary-dim: #9f9d9d;
+    --secondary-container: #3c3b3b;
+    --secondary-fixed: #e5e2e1;
+    --secondary-fixed-dim: #d6d4d3;
+    --on-secondary: #202020;
+    --on-secondary-container: #c1bfbe;
+    --on-secondary-fixed: #403f3f;
+    --on-secondary-fixed-variant: #5c5b5b;
+
+    /* Tertiary (Neon Lime — the "Pulse") */
+    --tertiary: #f3ffcd;
+    --tertiary-dim: #b9ef00;
+    --tertiary-container: #c5fe00;
+    --tertiary-fixed: #c5fe00;
+    --tertiary-fixed-dim: #b9ef00;
+    --on-tertiary: #4f6700;
+    --on-tertiary-container: #485e00;
+    --on-tertiary-fixed: #384b00;
+    --on-tertiary-fixed-variant: #506900;
+
+    /* Error */
+    --error: #ee7d77;
+    --error-dim: #bb5551;
+    --error-container: #7f2927;
+    --on-error: #490106;
+    --on-error-container: #ff9993;
+
+    /* Neutral on-surface */
+    --on-surface: #e7e5e4;
+    --on-surface-variant: #acabaa;
+    --on-background: #e7e5e4;
+    --background: #0e0e0e;
+    --inverse-surface: #fcf9f8;
+    --inverse-on-surface: #565555;
+
+    /* Outline */
+    --outline: #767575;
+    --outline-variant: #484848;
+
+    /* Misc */
+    --surface-tint: #b0c6ff;
+}
+
+/* Fonts */
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap');
+
+body {
+    font-family: 'Inter', sans-serif;
+    background-color: var(--background);
+    color: var(--on-surface);
+    margin: 0;
+    padding: 0;
+}
+
+.font-headline { font-family: 'Space Grotesk', sans-serif; }
+.font-body { font-family: 'Inter', sans-serif; }
+
+/* Material Symbols */
+.material-symbols-outlined {
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    vertical-align: middle;
+}
+
+/* Glass panels */
+.glass-panel {
+    background: rgba(31, 32, 32, 0.6);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+}
+
+/* Bloom effect for neon elements */
+.bloom-lime {
+    filter: drop-shadow(0 0 4px rgba(197, 254, 0, 0.4));
+}
+
+.bloom-lime-box {
+    box-shadow: 0 0 15px -3px rgba(197, 254, 0, 0.4);
+}
+
+/* Hide scrollbar */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* ============================================================
+   ANIMATIONS
+   ============================================================ */
+
+/* Fade-in-up for cards and sections */
+@keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+.anim-fade-in-up {
+    animation: fadeInUp 0.4s ease-out both;
+}
+
+/* Staggered children: use on parent, children get delay */
+.anim-stagger > *:nth-child(1) { animation-delay: 0ms; }
+.anim-stagger > *:nth-child(2) { animation-delay: 60ms; }
+.anim-stagger > *:nth-child(3) { animation-delay: 120ms; }
+.anim-stagger > *:nth-child(4) { animation-delay: 180ms; }
+.anim-stagger > *:nth-child(5) { animation-delay: 240ms; }
+.anim-stagger > *:nth-child(6) { animation-delay: 300ms; }
+.anim-stagger > *:nth-child(7) { animation-delay: 360ms; }
+.anim-stagger > *:nth-child(8) { animation-delay: 420ms; }
+
+/* Neon glow pulse for "executing" status */
+@keyframes glowPulse {
+    0%, 100% { box-shadow: 0 0 4px rgba(197, 254, 0, 0.3); }
+    50%      { box-shadow: 0 0 16px rgba(197, 254, 0, 0.6); }
+}
+
+.anim-glow-pulse {
+    animation: glowPulse 2s ease-in-out infinite;
+}
+
+/* Toast slide-in from right */
+@keyframes slideInRight {
+    from { transform: translateX(100%); opacity: 0; }
+    to   { transform: translateX(0);    opacity: 1; }
+}
+
+@keyframes slideOutRight {
+    from { transform: translateX(0);    opacity: 1; }
+    to   { transform: translateX(100%); opacity: 0; }
+}
+
+.toast-enter { animation: slideInRight 0.3s ease-out both; }
+.toast-exit  { animation: slideOutRight 0.3s ease-in both; }
+
+/* Sidebar collapse transition */
+.sidebar-transition {
+    transition: width 0.2s ease-out;
+}
+
+/* Subtle hover lift for cards */
+.hover-lift {
+    transition: transform 0.15s ease-out, box-shadow 0.15s ease-out;
+}
+.hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+/* Button press */
+.press-scale {
+    transition: transform 0.1s ease-out;
+}
+.press-scale:active {
+    transform: scale(0.98);
+}
+
+/* HTMX swap transitions */
+.htmx-settling { opacity: 0; }
+.htmx-settling.htmx-added { opacity: 1; transition: opacity 0.3s ease-out; }
+
+.htmx-swapping { opacity: 1; transition: opacity 0.15s ease-in; }
+.htmx-swapping[class] { opacity: 0; }
+
+/* Dot pulse indicator */
+@keyframes dotPulse {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.4; }
+}
+
+.dot-pulse {
+    animation: dotPulse 1.5s ease-in-out infinite;
+}
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

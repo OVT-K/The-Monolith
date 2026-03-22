@@ -1,0 +1,365 @@
+Agent Workspace Platform
+Revenue Intelligence Module
+Geracao de Renda com Produtos Digitais, SaaS, Conteudo e Afiliados
+
+Marco 2026  |  26 agentes  |  5 modelos de negocio  |  8 workflows  |  7 skills  |  3 tools
+Todas as estrategias neste modulo sao eticas, legais e conformes com as politicas das plataformas. Nenhuma tecnica de enganacao, spam ou violacao de termos de servico.
+
+
+Sumario
+
+
+1. Modelos de Negocio -- Visao Geral
+23 modelos de negocio mapeados em 5 categorias. Cada um com: investimento minimo, investimento ideal, tempo para primeira renda e potencial mensal. Classificados por nivel de potencial para ajudar a priorizar.
+
+
+Investimento minimo real para a maioria dos modelos e R$0. O "investimento ideal" acelera os resultados mas nao e obrigatorio. Recomendo comecar com R$0 para validar antes de investir.
+
+
+2. Os 26 Agentes do Modulo
+Cobertura completa do ciclo de receita: pesquisa de nicho, criacao de produto, lancamento, distribuicao, operacoes e compliance.
+
+
+
+3. Vault e Configuracao
+3.1 Estrutura de pastas
+vault/revenue/
+├── config/
+│   ├── target-niches.md      # nichos em avaliacao ou ativos
+│   ├── active-products.md    # produtos ativos e seus status
+│   ├── platforms.md          # credenciais e status de cada plataforma
+│   └── monthly-goals.md      # metas de receita por mes
+├── research/                 # pesquisas do NicheResearcher
+│   └── {nicho}-analysis.md
+├── products/                 # produtos em desenvolvimento ou lancados
+│   └── {slug}/
+│       ├── config.md
+│       ├── ebook-draft.md
+│       ├── sales-page.md
+│       ├── launch-plan.md
+│       └── compliance-check.md
+├── campaigns/                # campanhas ativas
+│   └── {campanha}.md
+├── logs/                     # log de receita por mes
+│   └── YYYY-MM.md
+├── reports/
+│   ├── daily-YYYY-MM-DD.md
+│   └── weekly-YYYY-WW.md
+├── compliance/
+│   └── {produto}-check.md
+└── revenue.db
+
+3.2 vault/revenue/config/active-products.md (criar manualmente)
+# vault/revenue/config/active-products.md
+## Produto 1
+- nome: [nome do produto]
+- tipo: ebook / extensao / newsletter / saas / afiliado
+- plataforma: [Hotmart / Gumroad / Chrome Store / etc]
+- preco: R$ [valor]
+- status: pesquisa / desenvolvimento / lancado / pausado
+- mrr_meta: R$ [meta mensal]
+- lancamento: [data prevista]
+
+
+4. Registro no agent_factory.py
+# agent_factory.py -- Revenue Generation Module
+from agents.revenue.niche_researcher_agent import create_niche_researcher_agent
+from agents.revenue.competitor_auditor_agent import create_competitor_auditor_agent
+from agents.revenue.demand_validator_agent import create_demand_validator_agent
+from agents.revenue.pricing_strategist_agent import create_pricing_strategist_agent
+from agents.revenue.ebook_factory_agent import create_ebook_factory_agent
+from agents.revenue.template_creator_agent import create_template_creator_agent
+from agents.revenue.prompt_pack_builder_agent import create_prompt_pack_builder_agent
+from agents.revenue.course_outliner_agent import create_course_outliner_agent
+from agents.revenue.extension_ideator_agent import create_extension_ideator_agent
+from agents.revenue.plugin_architect_agent import create_plugin_architect_agent
+from agents.revenue.app_store_lister_agent import create_app_store_lister_agent
+from agents.revenue.saa_s_pricer_agent import create_saa_s_pricer_agent
+from agents.revenue.s_e_o_article_writer_agent import create_s_e_o_article_writer_agent
+from agents.revenue.affiliate_reviewer_agent import create_affiliate_reviewer_agent
+from agents.revenue.newsletter_writer_agent import create_newsletter_writer_agent
+from agents.revenue.you_tube_script_pro_agent import create_you_tube_script_pro_agent
+from agents.revenue.launch_sequencer_agent import create_launch_sequencer_agent
+from agents.revenue.ads_creative_gen_agent import create_ads_creative_gen_agent
+from agents.revenue.viral_hook_factory_agent import create_viral_hook_factory_agent
+from agents.revenue.affiliate_recruiter_agent import create_affiliate_recruiter_agent
+from agents.revenue.revenue_tracker_agent import create_revenue_tracker_agent
+from agents.revenue.funnel_optimizer_agent import create_funnel_optimizer_agent
+from agents.revenue.customer_feedback_agent import create_customer_feedback_agent
+from agents.revenue.automation_builder_agent import create_automation_builder_agent
+from agents.revenue.policy_checker_agent import create_policy_checker_agent
+from agents.revenue.disclaimer_writer_agent import create_disclaimer_writer_agent
+
+AGENTS_REVENUE = {
+    "niche_researcher": create_niche_researcher_agent,
+    "competitor_auditor": create_competitor_auditor_agent,
+    "demand_validator": create_demand_validator_agent,
+    "pricing_strategist": create_pricing_strategist_agent,
+    "ebook_factory": create_ebook_factory_agent,
+    "template_creator": create_template_creator_agent,
+    "prompt_pack_builder": create_prompt_pack_builder_agent,
+    "course_outliner": create_course_outliner_agent,
+    "extension_ideator": create_extension_ideator_agent,
+    "plugin_architect": create_plugin_architect_agent,
+    "app_store_lister": create_app_store_lister_agent,
+    "saa_s_pricer": create_saa_s_pricer_agent,
+    "s_e_o_article_writer": create_s_e_o_article_writer_agent,
+    "affiliate_reviewer": create_affiliate_reviewer_agent,
+    "newsletter_writer": create_newsletter_writer_agent,
+    "you_tube_script_pro": create_you_tube_script_pro_agent,
+    "launch_sequencer": create_launch_sequencer_agent,
+    "ads_creative_gen": create_ads_creative_gen_agent,
+    "viral_hook_factory": create_viral_hook_factory_agent,
+    "affiliate_recruiter": create_affiliate_recruiter_agent,
+    "revenue_tracker": create_revenue_tracker_agent,
+    "funnel_optimizer": create_funnel_optimizer_agent,
+    "customer_feedback": create_customer_feedback_agent,
+    "automation_builder": create_automation_builder_agent,
+    "policy_checker": create_policy_checker_agent,
+    "disclaimer_writer": create_disclaimer_writer_agent,
+}
+AGENTS = {**AGENTS, **AGENTS_REVENUE}
+
+
+5. Skills
+5.1 niche_research.md
+# vault/_config/skills/niche_research.md
+skill: niche_research
+versao: 1.0
+
+# Pesquisa e Validacao de Nichos
+
+## Framework de avaliacao
+1. PROBLEMA REAL: pessoas buscam ativamente a solucao
+2. DISPOSICAO DE PAGAR: mercado ja existe
+3. ALCANCAVEL: consegue chegar ao publico com budget zero/baixo
+4. ESPECIFICO: nicho dentro de um mercado maior
+
+## Score de oportunidade (0-100)
+Volume de busca (25%) + CPC (20%) + Comunidade (20%)
++ Concorrencia inversa (20%) + Tendencia (15%)
+Score >= 70: validar agora
+Score 50-69: pesquisar mais
+Score < 50: descartar ou pivotar angulo
+
+## Red flags que eliminam o nicho
+- Requer certificacao profissional para dar conselho etico
+- Dominado por 1-2 marcas gigantes sem espaco
+- Tendencia declinante nos ultimos 24 meses
+- Publico sem poder aquisitivo para o produto
+
+5.2 market_validation.md
+# vault/_config/skills/market_validation.md
+skill: market_validation
+versao: 1.0
+
+# Validacao de Mercado Antes de Criar
+
+## Regra de ouro
+Venda antes de criar. Ou pelo menos confirme que vai vender.
+Meses criando um produto que ninguem quer e o pior desperdicio.
+
+## Metodos de validacao por orcamento
+
+### R$0 -- Validacao organica
+Post no grupo/comunidade descrevendo o produto e perguntando o interesse
+Landing page simples com lista de espera (Beehiiv, ConvertKit gratuito)
+DM manual para 20-30 pessoas do publico-alvo
+
+### R$50-200 -- Validacao paga
+Anuncio no Meta Ads direcionado para landing page (testar CTR)
+CTR > 2% na landing page indica demanda real
+Conversao > 5% na lista de espera e otimo sinal
+
+## O que valida de verdade
+FORTE: alguem pagou (mesmo simbolicamente) pelo acesso antecipado
+MEDIO: 50+ pessoas na lista de espera com email real
+FRACO: 'acharia interessante' em pesquisa -- nao conta
+
+5.3 digital_product_creation.md
+# vault/_config/skills/digital_product_creation.md
+skill: digital_product_creation
+versao: 1.0
+
+# Criacao de Produtos Digitais de Qualidade
+
+## Principio central
+Resolve UM problema especifico de forma pratica.
+Cliente deve conseguir aplicar e ver resultado real.
+
+## Tipos e faixas de preco
+Checklist: R$7-27 (problema simples)
+Ebook: R$27-97 (problema que precisa de contexto)
+Template: R$27-197 (economia de tempo recorrente)
+Prompt Pack: R$17-97 (automacao com IA)
+Mini-curso: R$97-497 (transformacao de habilidade)
+
+## O que diferencia produtos que vendem
+Titulo especifico com resultado claro
+Entrega exatamente o que promete na venda
+Bonus que complementa o produto principal
+Garantia sem burocracia (minimo 7 dias -- CDC)
+
+5.4 copywriting.md
+# vault/_config/skills/copywriting.md
+skill: copywriting
+versao: 1.0
+
+# Copywriting para Produtos Digitais
+
+## Formula de pagina de vendas
+1. Headline: resultado + tempo + para quem
+2. Sub-headline: diferencial claro
+3. Agitar o problema: a dor que o leitor JA sente
+4. Solucao: o produto como o caminho
+5. O que esta incluido (especifico, nao vago)
+6. Prova social: depoimentos reais
+7. Credibilidade: quem criou e porque confiar
+8. Garantia: remover o risco de compra
+9. Preco com valor percebido antes
+10. CTA: botao com o resultado, nao 'comprar agora'
+
+## Headlines que funcionam vs nao funcionam
+FUNCIONA: '7 estrategias para freelancers dobrarem o faturamento em 90 dias'
+NAO FUNCIONA: 'Transforme sua vida com este metodo secreto'
+
+## Prova social etica
+Usar depoimentos reais de clientes identificaveis
+Mostrar resultado tipico, nao apenas o melhor resultado
+Nunca fabricar ou comprar reviews
+
+5.5 ethical_marketing.md
+# vault/_config/skills/ethical_marketing.md
+skill: ethical_marketing
+versao: 1.0
+
+# Marketing Etico e Sustentavel
+
+## Principio fundamental
+Marketing etico comunica valor real de forma convincente.
+Produtos bons nao precisam de enganacao para vender.
+
+## O que e etico
+Prova social real: depoimentos verificaveis
+Urgencia real: prazo ou estoque que existe de verdade
+Resultado tipico: o que a maioria dos clientes alcanca
+Disclosure de afiliado: sempre declarar comissao
+
+## O que e proibido (por lei e pelas plataformas)
+Urgencia falsa: contador que reinicia
+Prova social falsa: depoimentos comprados
+Resultados excepcionais apresentados como tipicos
+Clickbait com promessa nao cumprida no produto
+Nao declarar link de afiliado (obrigatorio CONAR/FTC)
+
+5.6 platform_compliance.md
+# vault/_config/skills/platform_compliance.md
+skill: platform_compliance
+versao: 1.0
+
+# Conformidade com Politicas de Plataformas
+
+## Checklist pre-lancamento
+[ ] Termos de uso da plataforma revisados
+[ ] Politica de privacidade criada e acessivel
+[ ] Politica de reembolso clara (minimo 7 dias -- CDC)
+[ ] Disclosure de afiliado presente se aplicavel
+[ ] Promessas verificaveis e nao exageradas
+[ ] LGPD: dados coletados tem base legal
+
+## Resumo por plataforma
+Hotmart/Kiwify: proibe piramides, promessas medicas sem base
+Chrome Web Store: proibe coleta de dados sem consentimento
+Shopify App Store: proibe cobrancas opacas, revenue share 0% ate $1M/ano
+Google/Meta Ads: saude e financas tem restricoes extras
+Amazon Associates: declarar afiliado em todo conteudo
+
+5.7 revenue_analytics.md
+# vault/_config/skills/revenue_analytics.md
+skill: revenue_analytics
+versao: 1.0
+
+# Analytics de Receita
+
+## Metricas por estagio
+Estagio 0 (pre-receita): validacao, WTP (willingness to pay)
+Estagio 1 (R$0-1K/mes): MRR, canal de origem, ticket medio
+Estagio 2 (R$1K-10K): MoM growth, churn, CAC, LTV/CAC
+Estagio 3 (R$10K+/mes): ARR, NRR, payback period, margem
+
+## Formulas essenciais
+MRR = soma das assinaturas ativas no mes
+LTV = ticket medio / churn mensal
+CAC = custo total de marketing / novos clientes no periodo
+LTV/CAC saudavel: > 3x
+
+## Armadilhas a evitar
+Vaidade: impressoes sem conversao
+Receita bruta sem deduzir taxas e reembolsos
+Comparar apenas os meses bons
+
+
+6. Workflows -- Do Zero a Renda
+8 workflows completos cobrindo os modelos de negocio com maior relacao custo/beneficio. Cada workflow pode ser configurado como um Workflow na plataforma e executado via APScheduler ou manualmente.
+
+6.1 Ebook -- Zero ao Primeiro Real
+
+
+6.2 Extensao Chrome -- MVP ao Lancamento
+
+
+6.3 Newsletter Paga -- Substack/Beehiiv
+
+
+6.4 App Shopify de Nicho -- Micro-SaaS
+
+
+6.5 Blog de Afiliados com SEO
+
+
+6.6 Micro-Agencia de Conteudo com IA
+
+
+6.7 Prompt Packs -- Marketplace de IA
+
+
+6.8 Print on Demand -- Loja de Micro-Nicho
+
+
+7. Guia de Prioridade -- Por Onde Comecar
+Com base nos modelos de negocio e no perfil de cada empreendedor, aqui esta a sequencia recomendada de acordo com o orcamento disponivel.
+
+7.1 Orcamento R$0 -- Comecar hoje
+
+7.2 Orcamento R$100-500/mes -- Escalar
+
+7.3 Orcamento R$1K+/mes -- Crescimento acelerado
+
+7.4 Usar o modulo via Chat
+# Pesquisar nicho:
+"NicheResearcher: pesquise nichos em alta para produtos digitais sobre finanças pessoais"
+
+# Criar ebook:
+"EbookFactory: crie um ebook sobre gestao financeira para autonomos"
+
+# Verificar compliance:
+"PolicyChecker: verifique se este produto segue as politicas da Hotmart" + [descricao]
+
+# Planejar lancamento:
+"LaunchSequencer: crie a sequencia de lancamento para meu ebook de [tema]"
+
+# Ver receita:
+"RevenueTracker: qual o MRR atual e tendencia dos ultimos 3 meses?"
+
+# Workflow completo (ativa o workflow automaticamente):
+"Execute o workflow Ebook Zero ao Primeiro Real para o nicho de [tema]"
+
+
+8. Principios Inegociaveis do Modulo
+Este modulo opera com regras eticas estritas. Qualquer agente que detectar violacao deve interromper o processo e notificar o usuario.
+
+
+
+
+Agent Workspace Platform  --  Revenue Intelligence Module  --  Marco 2026
+26 agentes  |  5 modelos de negocio  |  8 workflows  |  7 skills  |  etico e legal

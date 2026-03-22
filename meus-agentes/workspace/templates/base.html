@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html class="dark" lang="pt-br">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>{% block title %}Monolith{% endblock %} | Agent Workspace</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+    <link href="/static/css/theme.css" rel="stylesheet"/>
+    <script>
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "inverse-primary": "#0059cb",
+                        "secondary": "#9f9d9d",
+                        "error": "#ee7d77",
+                        "surface": "#0e0e0e",
+                        "secondary-container": "#3c3b3b",
+                        "on-tertiary-container": "#485e00",
+                        "background": "#0e0e0e",
+                        "tertiary-container": "#c5fe00",
+                        "tertiary-dim": "#b9ef00",
+                        "on-surface-variant": "#acabaa",
+                        "inverse-surface": "#fcf9f8",
+                        "on-error-container": "#ff9993",
+                        "outline": "#767575",
+                        "surface-tint": "#b0c6ff",
+                        "error-dim": "#bb5551",
+                        "surface-container": "#191a1a",
+                        "on-error": "#490106",
+                        "surface-dim": "#0e0e0e",
+                        "primary-fixed-dim": "#c5d4ff",
+                        "primary-container": "#00429b",
+                        "secondary-dim": "#9f9d9d",
+                        "on-secondary-fixed-variant": "#5c5b5b",
+                        "on-tertiary-fixed-variant": "#506900",
+                        "surface-container-lowest": "#000000",
+                        "on-tertiary": "#4f6700",
+                        "secondary-fixed-dim": "#d6d4d3",
+                        "tertiary-fixed-dim": "#b9ef00",
+                        "on-secondary": "#202020",
+                        "secondary-fixed": "#e5e2e1",
+                        "surface-container-high": "#1f2020",
+                        "primary-dim": "#9bb8ff",
+                        "surface-container-low": "#131313",
+                        "tertiary-fixed": "#c5fe00",
+                        "on-primary-fixed": "#003b8c",
+                        "surface-variant": "#252626",
+                        "on-secondary-container": "#c1bfbe",
+                        "tertiary": "#f3ffcd",
+                        "primary": "#b0c6ff",
+                        "inverse-on-surface": "#565555",
+                        "surface-bright": "#2c2c2c",
+                        "on-tertiary-fixed": "#384b00",
+                        "surface-container-highest": "#252626",
+                        "on-surface": "#e7e5e4",
+                        "outline-variant": "#484848",
+                        "on-background": "#e7e5e4",
+                        "primary-fixed": "#d9e2ff",
+                        "error-container": "#7f2927",
+                        "on-primary": "#003c8e",
+                        "on-primary-container": "#bfd0ff",
+                        "on-secondary-fixed": "#403f3f",
+                        "on-primary-fixed-variant": "#0055c4"
+                    },
+                    fontFamily: {
+                        "headline": ["Space Grotesk", "sans-serif"],
+                        "body": ["Inter", "sans-serif"],
+                        "label": ["Inter", "sans-serif"]
+                    },
+                    borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" },
+                },
+            },
+        }
+    </script>
+    <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+    <script src="https://unpkg.com/htmx-ext-sse@2.2.2/sse.js"></script>
+</head>
+<body class="bg-background text-on-surface font-body selection:bg-tertiary-container selection:text-on-tertiary-container h-screen flex overflow-hidden">
+
+{% include "partials/sidebar.html" %}
+
+<div id="main-container" class="flex-1 flex flex-col overflow-hidden ml-64 sidebar-transition">
+    {% include "partials/topbar.html" %}
+    <main class="flex-1 overflow-y-auto no-scrollbar">
+        {% block content %}{% endblock %}
+    </main>
+</div>
+
+<div id="toast-container" class="fixed top-20 right-6 z-[100] flex flex-col gap-2 w-80"></div>
+
+<script src="/static/js/app.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

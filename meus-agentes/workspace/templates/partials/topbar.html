@@ -1,0 +1,30 @@
+<header class="flex justify-between items-center w-full px-8 h-16 z-50 bg-[#0e0e0e]/60 backdrop-blur-md font-headline tracking-tight flex-shrink-0 border-b border-outline-variant/5">
+    <div class="flex items-center gap-8">
+        <div class="flex items-center gap-2">
+            <span class="text-xs text-on-surface-variant font-mono">WORKSPACE /</span>
+            <span class="text-xs font-bold text-tertiary-fixed font-mono uppercase">{% block topbar_breadcrumb %}{{ page_title|default("Dashboard") }}{% endblock %}</span>
+        </div>
+        {% block topbar_tabs %}{% endblock %}
+    </div>
+    <div class="flex items-center gap-6">
+        <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-tertiary-fixed text-sm bloom-lime">sensors</span>
+            <span class="font-headline font-medium uppercase tracking-widest text-[11px] text-tertiary-fixed">System Live</span>
+        </div>
+        <div class="relative">
+            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-sm">search</span>
+            <input class="bg-surface-container-high border-none rounded-full pl-10 pr-4 py-1.5 text-[11px] font-headline uppercase tracking-widest focus:ring-1 focus:ring-tertiary-fixed/40 w-48 placeholder:text-on-surface-variant/50" placeholder="BUSCAR..." type="text"/>
+        </div>
+        <div class="flex items-center gap-4">
+            <button class="text-on-surface-variant hover:text-on-surface transition-colors p-1">
+                <span class="material-symbols-outlined">settings</span>
+            </button>
+            <button class="text-on-surface-variant hover:text-on-surface transition-colors p-1 relative">
+                <span class="material-symbols-outlined">notifications</span>
+            </button>
+            <div class="h-8 w-8 rounded-full bg-primary-container flex items-center justify-center border border-primary/20">
+                <span class="material-symbols-outlined text-primary text-xl">account_circle</span>
+            </div>
+        </div>
+    </div>
+</header>

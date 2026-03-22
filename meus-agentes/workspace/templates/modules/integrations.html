@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Integrações{% endblock %}
+
+{% block content %}
+<div class="p-8 space-y-8">
+
+    <div class="flex items-center justify-between">
+        <div>
+            <h2 class="text-2xl font-bold font-headline tracking-tight">Integration Factory</h2>
+            <p class="text-sm text-on-surface-variant">MCP servers, APIs, webhooks e OAuth</p>
+        </div>
+    </div>
+
+    <!-- Filter tabs -->
+    <div class="flex gap-2">
+        {% for type in ["Todos", "MCP", "API", "Webhook", "OAuth"] %}
+        <button hx-get="/integrations/list?filter_type={{ type }}"
+                hx-target="#integrations-grid"
+                class="px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider border transition-all press-scale filter-btn
+                       {% if loop.first %}bg-tertiary-fixed text-on-tertiary-fixed border-tertiary-fixed active{% else %}bg-surface-container-high text-on-surface-variant border-outline-variant/20 hover:border-primary/40 hover:text-on-surface{% endif %}"
+                onclick="document.querySelectorAll('.filter-btn').forEach(b => { b.classList.remove('bg-tertiary-fixed', 'text-on-tertiary-fixed', 'border-tertiary-fixed', 'active'); b.classList.add('bg-surface-container-high', 'text-on-surface-variant', 'border-outline-variant/20') }); this.classList.add('bg-tertiary-fixed', 'text-on-tertiary-fixed', 'border-tertiary-fixed', 'active'); this.classList.remove('bg-surface-container-high', 'text-on-surface-variant', 'border-outline-variant/20')">
+            {{ type }}
+        </button>
+        {% endfor %}
+    </div>
+
+    <!-- Catalog grid -->
+    <div id="integrations-grid" 
+         hx-get="/integrations/list" 
+         hx-trigger="load, integrationSaved from:body"
+         class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div class="col-span-full py-12 text-center text-on-surface-variant">
+            <div class="dot-pulse mx-auto mb-4"></div>
+            <p class="text-sm">Carregando catálogo de integrações...</p>
+        </div>
+    </div>
+
+    <!-- Modal Container -->
+    <div id="integration-modal"></div>
+
+    <!-- Credentials section -->
+    <div class="bg-surface-container-low rounded-xl border border-outline-variant/5 overflow-hidden">
+        <div class="px-6 py-4 border-b border-outline-variant/10 flex items-center gap-3">
+            <span class="material-symbols-outlined text-on-surface-variant">key</span>
+            <h3 class="font-headline font-bold text-lg">Credenciais</h3>
+            <span class="text-[10px] bg-surface-container-highest text-on-surface-variant px-2 py-0.5 rounded-full">Mascaradas</span>
+        </div>
+        <div class="p-6 space-y-3">
+            <div class="flex items-center justify-between p-4 bg-surface-container-high rounded-lg">
+                <div>
+                    <p class="text-sm font-bold">GROQ_API_KEY</p>
+                    <p class="text-xs font-mono text-on-surface-variant">gsk_••••••••••••••••••••••••••••••••</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-tertiary-fixed bloom-lime"></span>
+                    <span class="text-[10px] text-tertiary-fixed uppercase font-bold">Set</span>
+                </div>
+            </div>
+            <div class="flex items-center justify-between p-4 bg-surface-container-high rounded-lg">
+                <div>
+                    <p class="text-sm font-bold">GOOGLE_API_KEY</p>
+                    <p class="text-xs font-mono text-on-surface-variant">AIza••••••••••••••••••••••••••••••</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-secondary"></span>
+                    <span class="text-[10px] text-secondary uppercase font-bold">Not set</span>
+                </div>
+            </div>
+            <div class="flex items-center justify-between p-4 bg-surface-container-high rounded-lg">
+                <div>
+                    <p class="text-sm font-bold">VAULT_PATH</p>
+                    <p class="text-xs font-mono text-on-surface-variant">vault/</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-primary"></span>
+                    <span class="text-[10px] text-primary uppercase font-bold">Configured</span>
+                </div>
+            </div>
+        </div>
+        <div class="px-6 pb-4">
+            <p class="text-[10px] text-on-surface-variant">Edite <code class="text-primary">.env</code> na raiz do projeto para configurar as chaves. Nunca commite o arquivo <code>.env</code>.</p>
+        </div>
+    </div>
+</div>
+{% endblock %}

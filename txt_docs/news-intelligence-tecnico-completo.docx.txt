@@ -1,0 +1,1355 @@
+Agent Workspace Platform
+Modulo News Intelligence
+Documento Tecnico Completo -- 9 Agentes, 8 Tools, 6 Skills, Telegram + WhatsApp + SMS
+
+Marco 2026  |  9 agentes  |  8 tools  |  6 skills  |  3 canais de distribuicao
+Pre-requisito: plataforma com Fases 1-3 implementadas
+
+
+Sumario
+
+
+1. Visao Geral
+Pipeline de inteligencia de noticias com coleta automatica de multiplas fontes RSS/web, verificacao de fatos, pesquisa aprofundada, resumos adaptados por canal e distribuicao para Telegram, WhatsApp e SMS.
+
+1.1 Os 9 agentes
+
+1.2 Fluxo do pipeline
+O AlertAgent e o unico que bypasseia a fila. Todos os outros: coleta -> fact-check -> resumo -> curacao -> distribuicao.
+
+1.3 Integracao com a plataforma
+
+
+2. Estrutura do Vault
+vault/news/
+├── config/
+│   ├── sources.md         # feeds RSS e sites por categoria
+│   ├── subscribers.md     # assinantes, canais e preferencias
+│   ├── alerts.md          # keywords de alerta por assinante
+│   └── categories.md      # categorias ativas
+├── inbox/                 # noticias brutas do FeedCollector
+│   └── YYYY-MM-DD-HH.md
+├── pesquisas/             # deep research
+│   └── {slug}-deep.md
+├── resumos/               # resumos multi-formato
+│   └── {slug}.md
+├── fila/                  # curadoria por assinante
+│   └── {subscriber_id}-{datetime}.md
+├── enviados/              # registro de envios
+│   └── {subscriber_id}.md
+├── digests/
+│   └── YYYY-MM-DD-{periodo}.md
+└── analytics/
+    └── semana-{N}.md
+
+2.1 vault/news/config/sources.md
+# vault/news/config/sources.md
+## Tecnologia
+- https://techcrunch.com/feed/
+- https://www.theverge.com/rss/index.xml
+## Financas
+- https://infomoney.com.br/feed/
+## Geral Brasil
+- https://g1.globo.com/rss/g1/
+- https://www1.folha.uol.com.br/feed/rss/folha-online.xml
+## Inteligencia Artificial
+- https://venturebeat.com/ai/feed/
+
+2.2 vault/news/config/subscribers.md (exemplo)
+## subscriber: ovtk
+- telegram_chat_id: 123456789
+- whatsapp: +5511999999999
+- sms: +5511999999999
+- canal_preferido: telegram
+- categorias: [tecnologia, ia, financas]
+- digest: true
+- digest_horarios: [morning, evening]
+- max_por_envio: 5
+- janela_silencio: 23h-7h
+
+
+3. Codigo dos Agentes
+Todos em agents/news/. Criar pasta com __init__.py vazio.
+
+3.1 FeedCollector Agent
+# agents/news/feed_collector_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from agno.tools.duckduckgo import DuckDuckGoTools
+from agno.tools.website import WebsiteTools
+from tools.news.rss_reader_tool import RSSReaderTool
+from tools.news.vault_writer_tool import NewsVaultWriterTool
+
+
+def create_feed_collector_agent() -> Agent:
+    """
+    FeedCollector Agent -- coleta noticias brutas de multiplas fontes.
+    Roda a cada 30min via APScheduler.
+    Output: vault/news/inbox/YYYY-MM-DD-HH.md (batch por hora)
+    """
+    return Agent(
+        name="FeedCollectorAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[
+            DuckDuckGoTools(),
+            WebsiteTools(),
+            RSSReaderTool(),
+            NewsVaultWriterTool(),
+        ],
+        instructions=_load_skill("news_sources") + """
+
+## Tarefa
+Coletar noticias brutas de todas as fontes configuradas.
+
+## Processo
+1. Ler vault/news/config/sources.md -- lista de RSS feeds e sites
+2. Para cada fonte: usar RSSReaderTool para obter ultimas 10 entradas
+3. Para fontes sem RSS: usar WebsiteTools + DuckDuckGo
+4. Deduplicar por URL e titulo similar
+5. Filtrar apenas noticias das ultimas 2 horas
+6. Para cada noticia: extrair titulo, url, fonte, data, resumo_bruto
+7. Salvar batch em vault/news/inbox/YYYY-MM-DD-HH.md
+
+## Formato de cada item no vault
+## [TITULO]
+- fonte: [NOME_FONTE]
+- url: [URL]
+- publicado: [DATETIME]
+- resumo_bruto: [PRIMEIROS 200 CHARS]
+- processado: false
+        """,
+        markdown=True,
+    )
+
+
+def _load_skill(name: str) -> str:
+    import os
+    from pathlib import Path
+    vault = Path(os.getenv("VAULT_PATH", "./vault"))
+    f = vault / "_config/skills" / f"{name}.md"
+    return f.read_text(encoding="utf-8") if f.exists() else ""
+
+3.2 DeepResearcher Agent
+# agents/news/deep_researcher_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from agno.tools.duckduckgo import DuckDuckGoTools
+from agno.tools.website import WebsiteTools
+from tools.news.vault_reader_tool import NewsVaultReaderTool
+from tools.news.vault_writer_tool import NewsVaultWriterTool
+from tools.news.article_extractor_tool import ArticleExtractorTool
+
+
+def create_deep_researcher_agent() -> Agent:
+    """
+    DeepResearcher Agent -- pesquisa aprofundada em noticias selecionadas.
+    Cruza multiplas fontes, busca contexto historico, identifica lacunas.
+    Acionado pelo FactChecker para noticias marcadas como PRECISA_PESQUISA.
+    """
+    return Agent(
+        name="DeepResearcherAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[
+            DuckDuckGoTools(),
+            WebsiteTools(),
+            NewsVaultReaderTool(),
+            NewsVaultWriterTool(),
+            ArticleExtractorTool(),
+        ],
+        instructions=_load_skill("deep_research") + _load_skill("source_evaluation") + """
+
+## Tarefa
+Realizar pesquisa aprofundada sobre uma noticia especifica.
+
+## Processo (max 8 searches por noticia)
+1. Ler a noticia bruta do vault/news/inbox/
+2. Identificar: quem, o que, quando, onde, por que, como
+3. Buscar confirmacao em pelo menos 2 fontes independentes
+4. Buscar contexto historico relevante
+5. Buscar posicoes divergentes ou contraditorias
+6. Identificar o que ainda NAO se sabe (lacunas)
+7. Avaliar credibilidade das fontes (score 1-5)
+
+## Criterio de profundidade
+Simples (fato confirmado): 2-3 fontes
+Complexa (multiplos atores): 5-8 fontes
+Controversa: buscar obrigatoriamente fontes opostas
+
+## Output em vault/news/pesquisas/{slug}-deep.md
+- resumo_executivo (max 3 paragrafos)
+- fontes_consultadas com score de credibilidade
+- contexto_historico
+- posicoes_divergentes (se houver)
+- lacunas_identificadas
+- nivel_confianca: alto / medio / baixo
+        """,
+        markdown=True,
+        show_tool_calls=True,
+    )
+
+3.3 FactChecker Agent
+# agents/news/fact_checker_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from agno.tools.duckduckgo import DuckDuckGoTools
+from agno.tools.website import WebsiteTools
+from tools.news.vault_reader_tool import NewsVaultReaderTool
+from tools.news.vault_writer_tool import NewsVaultWriterTool
+
+
+def create_fact_checker_agent() -> Agent:
+    """
+    FactChecker Agent -- verifica fatos antes de publicar.
+    Classifica: VERIFICADO / NAO_VERIFICADO / PRECISA_PESQUISA / SUSPEITO / FALSO
+    """
+    return Agent(
+        name="FactCheckerAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[DuckDuckGoTools(), WebsiteTools(), NewsVaultReaderTool(), NewsVaultWriterTool()],
+        instructions=_load_skill("fact_checking") + _load_skill("source_evaluation") + """
+
+## Tarefa
+Verificar a veracidade das noticias coletadas antes de distribuir.
+
+## Classificacoes
+VERIFICADO: confirmado em 2+ fontes confiaveis independentes
+NAO_VERIFICADO: apenas 1 fonte, sem indicios de falsidade
+PRECISA_PESQUISA: relevante mas com informacoes confusas -- acionar DeepResearcher
+SUSPEITO: sinais de desinformacao ou sensacionalismo
+FALSO: contradiz fatos verificaveis
+
+## Processo por noticia
+1. Buscar titulo/fato em 2+ buscas distintas
+2. Verificar se grandes portais confirmam
+3. Checar data (noticia antiga recirculada como nova?)
+4. Identificar clickbait: CAPS excessivo, afirmacoes absolutas
+5. Classificar com justificativa
+
+Noticias PRECISA_PESQUISA: criar task para DeepResearcherAgent
+Noticias FALSO/SUSPEITO: marcar e NUNCA distribuir
+        """,
+        markdown=True,
+    )
+
+3.4 Summarizer Agent
+# agents/news/summarizer_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.news.vault_reader_tool import NewsVaultReaderTool
+from tools.news.vault_writer_tool import NewsVaultWriterTool
+
+
+def create_summarizer_agent() -> Agent:
+    """
+    Summarizer Agent -- cria resumos em multiplos formatos.
+    Gera versoes para Telegram, WhatsApp, SMS e Digest.
+    """
+    return Agent(
+        name="SummarizerAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[NewsVaultReaderTool(), NewsVaultWriterTool()],
+        instructions=_load_skill("news_summarization") + _load_skill("channel_formats") + """
+
+## Formatos por canal
+
+### Telegram (Markdown, sem limite rigido)
+**[CATEGORIA]** | Titulo
+Resumo 3-5 paragrafos curtos (max 200 palavras)
+Bullet points para pontos principais
+[Leia mais](URL)
+
+### WhatsApp (texto simples, max 500 chars)
+CATEGORIA | TITULO EM MAIUSCULO
+Resumo em 1-2 frases sem formatacao.
+Fonte: NOME | Ver: URL
+
+### SMS (max 160 chars, sem links longos)
+[CAT] Titulo curto. Detalhe essencial. Fonte: URL
+
+### Digest (elaborado, com contexto)
+Agrupado por categoria, 1 paragrafo por noticia
+
+## Output
+vault/news/resumos/{slug}.md com secoes: telegram, whatsapp, sms, digest
+        """,
+        markdown=True,
+    )
+
+3.5 Curator Agent
+# agents/news/curator_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.news.vault_reader_tool import NewsVaultReaderTool
+from tools.news.vault_writer_tool import NewsVaultWriterTool
+from tools.news.lancedb_search_tool import NewsLanceDBSearchTool
+
+
+def create_curator_agent() -> Agent:
+    """
+    Curator Agent -- seleciona e prioriza noticias por assinante.
+    Personaliza o que cada perfil recebe baseado em preferencias.
+    """
+    return Agent(
+        name="CuratorAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[NewsVaultReaderTool(), NewsVaultWriterTool(), NewsLanceDBSearchTool()],
+        instructions=_load_skill("news_curation") + """
+
+## Processo
+1. Ler vault/news/config/subscribers.md -- perfis e preferencias
+2. Ler noticias verificadas e resumidas de vault/news/resumos/
+3. Para cada assinante:
+   a. Filtrar por categorias de interesse do perfil
+   b. Remover noticias ja enviadas (vault/news/enviados/{id}.md)
+   c. Priorizar: breaking > relevancia > novidade
+   d. Limitar: max 5 noticias por envio (configuravel)
+4. Criar fila em vault/news/fila/{subscriber_id}-{datetime}.md
+
+## Deduplicacao
+Nunca enviar a mesma noticia 2x para o mesmo assinante.
+Verificar historico dos ultimos 7 dias.
+        """,
+        markdown=True,
+    )
+
+3.6 Distributor Agent
+# agents/news/distributor_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.news.vault_reader_tool import NewsVaultReaderTool
+from tools.news.vault_writer_tool import NewsVaultWriterTool
+from tools.news.telegram_tool import TelegramTool
+from tools.news.whatsapp_tool import WhatsAppTool
+from tools.news.sms_tool import SMSTool
+
+
+def create_distributor_agent() -> Agent:
+    """
+    Distributor Agent -- envia noticias para cada canal configurado.
+    Respeita rate limits e janelas de silencio (23h-7h).
+    """
+    return Agent(
+        name="DistributorAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[
+            NewsVaultReaderTool(),
+            NewsVaultWriterTool(),
+            TelegramTool(),
+            WhatsAppTool(),
+            SMSTool(),
+        ],
+        instructions=_load_skill("distribution_rules") + """
+
+## Pre-envio: verificar janela de silencio
+- Nao enviar entre 23h e 7h (exceto breaking news)
+- Rate limit: max 1 mensagem por assinante a cada 15min
+
+## Processo por assinante
+1. Ler fila em vault/news/fila/{subscriber_id}-{datetime}.md
+2. Verificar canal preferido: telegram / whatsapp / sms
+3. Selecionar formato correto do resumo
+4. Enviar via tool correspondente
+5. Registrar envio em vault/news/enviados/{subscriber_id}.md
+6. Falha: retry 1x apos 30s
+
+## Regras por canal
+Telegram: Markdown com formatacao completa
+WhatsApp: texto simples, max 500 chars
+SMS: max 160 chars, confirmar entrega
+        """,
+        markdown=True,
+    )
+
+3.7 Alert Agent
+# agents/news/alert_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from agno.tools.duckduckgo import DuckDuckGoTools
+from agno.tools.website import WebsiteTools
+from tools.news.vault_reader_tool import NewsVaultReaderTool
+from tools.news.vault_writer_tool import NewsVaultWriterTool
+from tools.news.telegram_tool import TelegramTool
+from tools.news.whatsapp_tool import WhatsAppTool
+from tools.news.sms_tool import SMSTool
+
+
+def create_alert_agent() -> Agent:
+    """
+    Alert Agent -- monitora keywords e dispara alertas imediatos.
+    Roda a cada 5min. Bypasseia a fila normal.
+    """
+    return Agent(
+        name="AlertAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[
+            DuckDuckGoTools(), WebsiteTools(),
+            NewsVaultReaderTool(), NewsVaultWriterTool(),
+            TelegramTool(), WhatsAppTool(), SMSTool(),
+        ],
+        instructions=_load_skill("alert_rules") + """
+
+## Tarefa
+Monitorar breaking news e disparar alertas imediatos.
+
+## Processo
+1. Ler vault/news/config/alerts.md -- keywords por assinante
+2. Buscar DuckDuckGo: keywords + 'ultimas horas'
+3. Se encontrar noticia nova:
+   a. Verificar em min 2 fontes grandes (max 3 minutos)
+   b. Se confirmado: enviar IMEDIATAMENTE para assinantes afetados
+   c. Registrar como urgente em vault/news/enviados/
+4. Rate limit: max 3 alertas por hora por assinante
+
+## Formato do alerta
+ALERTA: [FATO EM MAIUSCULO]
+[Detalhe essencial em 1 frase]
+Fonte: [NOME] | [URL]
+        """,
+        markdown=True,
+    )
+
+3.8 Digest Agent
+# agents/news/digest_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.news.vault_reader_tool import NewsVaultReaderTool
+from tools.news.vault_writer_tool import NewsVaultWriterTool
+from tools.news.telegram_tool import TelegramTool
+from tools.news.whatsapp_tool import WhatsAppTool
+
+
+def create_digest_agent() -> Agent:
+    """
+    Digest Agent -- compila e envia resumo diario.
+    Roda as 7h (matinal) e 20h (noturno).
+    """
+    return Agent(
+        name="DigestAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[NewsVaultReaderTool(), NewsVaultWriterTool(), TelegramTool(), WhatsAppTool()],
+        instructions=_load_skill("digest_format") + """
+
+## Digest matinal (7h) -- 'Bom dia, o que aconteceu'
+Periodo: ultimas 12 horas
+1. TOP NOTICIA em destaque
+2. RESUMO: 4-5 noticias em bullets curtos
+3. EM BREVE: o que monitorar hoje
+
+## Digest noturno (20h) -- 'Retrospectiva do dia'
+Periodo: ultimas 24h (sem as ja enviadas no matinal)
+1. O DIA EM 3 NOTICIAS
+2. CONTEXTO: o que essa noticia significa
+3. AMANHA: o que acompanhar
+
+## Canais
+Telegram: formato completo com Markdown e links
+WhatsApp: versao condensada em texto simples
+SMS: NAO enviar digest (muito longo)
+        """,
+        markdown=True,
+    )
+
+3.9 Analytics Agent
+# agents/news/analytics_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.news.vault_reader_tool import NewsVaultReaderTool
+from tools.news.vault_writer_tool import NewsVaultWriterTool
+from tools.news.lancedb_search_tool import NewsLanceDBSearchTool
+
+
+def create_analytics_agent() -> Agent:
+    """
+    Analytics Agent -- analisa semana e atualiza configuracoes.
+    Roda todo domingo as 23h.
+    """
+    return Agent(
+        name="AnalyticsAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[NewsVaultReaderTool(), NewsVaultWriterTool(), NewsLanceDBSearchTool()],
+        instructions="""
+## Metricas da semana
+1. Volume: coletadas vs publicadas vs bloqueadas pelo fact-check
+2. Fontes: quais geraram mais noticias verificadas vs suspeitas
+3. Canais: taxa de entrega por canal
+4. Alertas: quantos disparados, taxa de falso-positivo
+
+## Acoes de melhoria
+- Fontes com muitos FALSOS: reduzir score de confianca
+- Categorias com alto engajamento: aumentar frequencia
+- Assinantes inativos ha 7 dias: sugerir reducao de frequencia
+
+## Output
+Relatorio em vault/news/analytics/semana-{N}.md
+Atualizacoes em vault/news/config/sources.md (scores)
+        """,
+        markdown=True,
+    )
+
+3.10 Registro no agent_factory.py
+# agent_factory.py -- adicionar entradas do modulo News
+
+from agents.news.feed_collector_agent import create_feed_collector_agent
+from agents.news.deep_researcher_agent import create_deep_researcher_agent
+from agents.news.fact_checker_agent import create_fact_checker_agent
+from agents.news.summarizer_agent import create_summarizer_agent
+from agents.news.curator_agent import create_curator_agent
+from agents.news.distributor_agent import create_distributor_agent
+from agents.news.alert_agent import create_alert_agent
+from agents.news.digest_agent import create_digest_agent
+from agents.news.analytics_agent import create_analytics_agent
+
+AGENTS_NEWS = {
+    "feed_collector":  create_feed_collector_agent,
+    "deep_researcher": create_deep_researcher_agent,
+    "fact_checker":    create_fact_checker_agent,
+    "summarizer":      create_summarizer_agent,
+    "news_curator":    create_curator_agent,
+    "distributor":     create_distributor_agent,
+    "alert_agent":     create_alert_agent,
+    "digest_agent":    create_digest_agent,
+    "news_analytics":  create_analytics_agent,
+}
+
+AGENTS = {**AGENTS, **AGENTS_NEWS}
+
+
+4. Codigo das Tools
+Todas em tools/news/. uv add feedparser httpx beautifulsoup4
+
+4.1 RSSReaderTool
+# tools/news/rss_reader_tool.py
+import feedparser
+import os
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from agno.tools import Toolkit
+
+
+class RSSReaderTool(Toolkit):
+    """Le feeds RSS de fontes configuradas no vault."""
+
+    def __init__(self):
+        super().__init__(name="rss_reader")
+        self.vault_path = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.register(self.read_feed)
+        self.register(self.read_all_feeds)
+
+    def read_feed(self, url: str, max_items: int = 10, hours_back: int = 2) -> str:
+        """
+        Le um feed RSS e retorna as entradas recentes.
+        Args:
+            url: URL do feed RSS
+            max_items: numero maximo de itens a retornar
+            hours_back: quantas horas para tras buscar
+        Returns:
+            Lista formatada de noticias do feed.
+        """
+        try:
+            feed = feedparser.parse(url)
+            cutoff = datetime.now(timezone.utc) - timedelta(hours=hours_back)
+            items = []
+            for entry in feed.entries[:max_items]:
+                pub = entry.get("published_parsed")
+                if pub:
+                    pub_dt = datetime(*pub[:6], tzinfo=timezone.utc)
+                    if pub_dt < cutoff:
+                        continue
+                summary = entry.get("summary", "")[:200]
+                items.append(
+                    f"- TITULO: {entry.get('title', 'sem titulo')}\n"
+                    f"  URL: {entry.get('link', '')}\n"
+                    f"  DATA: {entry.get('published', 'desconhecida')}\n"
+                    f"  RESUMO: {summary}"
+                )
+            if not items:
+                return f"Nenhuma noticia nova nas ultimas {hours_back}h em {url}"
+            return f"Feed: {feed.feed.get('title', url)}\n\n" + "\n\n".join(items)
+        except Exception as e:
+            return f"ERRO ao ler {url}: {str(e)}"
+
+    def read_all_feeds(self, hours_back: int = 2) -> str:
+        """
+        Le todos os feeds de vault/news/config/sources.md.
+        Args:
+            hours_back: janela de tempo em horas
+        """
+        sources_file = self.vault_path / "news/config/sources.md"
+        if not sources_file.exists():
+            return "ERRO: vault/news/config/sources.md nao encontrado"
+        content = sources_file.read_text(encoding='utf-8')
+        urls = [
+            line.strip().lstrip('- ').strip()
+            for line in content.splitlines()
+            if line.strip().startswith(("http://", "https://", "- http"))
+        ]
+        results = []
+        for url in urls[:20]:
+            results.append(self.read_feed(url, hours_back=hours_back))
+        return "\n\n---\n\n".join(results)
+
+4.2 ArticleExtractorTool
+# tools/news/article_extractor_tool.py
+import httpx
+from agno.tools import Toolkit
+from bs4 import BeautifulSoup
+import re
+
+
+class ArticleExtractorTool(Toolkit):
+    """Extrai texto limpo de artigos de noticias via URL."""
+
+    def __init__(self):
+        super().__init__(name="article_extractor")
+        self.register(self.extract_article)
+
+    def extract_article(self, url: str, max_chars: int = 3000) -> str:
+        """
+        Extrai o texto principal de um artigo.
+        Args:
+            url: URL do artigo
+            max_chars: limite de caracteres do texto
+        Returns:
+            Texto limpo do artigo.
+        """
+        try:
+            headers = {'User-Agent': 'Mozilla/5.0 (compatible; NewsAgent/1.0)'}
+            with httpx.Client(timeout=15, follow_redirects=True) as client:
+                resp = client.get(url, headers=headers)
+                if resp.status_code != 200:
+                    return f"ERRO: HTTP {resp.status_code}"
+            soup = BeautifulSoup(resp.text, 'html.parser')
+            for tag in soup(['script','style','nav','footer','header','aside']):
+                tag.decompose()
+            article = (
+                soup.find('article') or
+                soup.find(class_=re.compile(r'article|post|content', re.I)) or
+                soup.find('main') or soup.find('body')
+            )
+            if not article:
+                return "ERRO: nao foi possivel extrair conteudo"
+            paragraphs = [p.get_text(strip=True) for p in article.find_all('p')]
+            text = ' '.join(p for p in paragraphs if len(p) > 50)
+            text = re.sub(r'\s+', ' ', text).strip()
+            return text[:max_chars] + ('...' if len(text) > max_chars else '')
+        except Exception as e:
+            return f"ERRO ao extrair {url}: {str(e)}"
+
+4.3 TelegramTool
+# tools/news/telegram_tool.py
+import os
+import httpx
+from agno.tools import Toolkit
+
+
+class TelegramTool(Toolkit):
+    """
+    Envia mensagens via Telegram Bot API.
+    Requer: TELEGRAM_BOT_TOKEN no .env
+    """
+
+    def __init__(self):
+        super().__init__(name="telegram")
+        self.token = os.getenv("TELEGRAM_BOT_TOKEN")
+        self.base_url = f"https://api.telegram.org/bot{self.token}"
+        self.register(self.send_message)
+        self.register(self.send_to_channel)
+
+    def send_message(self, chat_id: str, text: str, parse_mode: str = 'Markdown') -> str:
+        """
+        Envia mensagem para um chat ou usuario especifico.
+        Args:
+            chat_id: ID do chat ou canal (@canal ou 123456789)
+            text: texto (suporta Markdown)
+            parse_mode: 'Markdown', 'HTML' ou 'plain'
+        Returns:
+            Confirmacao com message_id ou erro.
+        """
+        if not self.token:
+            return "ERRO: TELEGRAM_BOT_TOKEN nao configurado"
+        if len(text) > 4096:
+            text = text[:4090] + '...'
+        payload = {
+            'chat_id': chat_id,
+            'text': text,
+            'parse_mode': parse_mode if parse_mode != 'plain' else None,
+            'disable_web_page_preview': False,
+        }
+        payload = {k: v for k, v in payload.items() if v is not None}
+        try:
+            with httpx.Client(timeout=10) as client:
+                resp = client.post(f"{self.base_url}/sendMessage", json=payload)
+                data = resp.json()
+                if data.get('ok'):
+                    return f"Mensagem enviada. message_id: {data['result']['message_id']}"
+                return f"ERRO Telegram: {data.get('description', 'desconhecido')}"
+        except Exception as e:
+            return f"ERRO: {str(e)}"
+
+    def send_to_channel(self, text: str) -> str:
+        """Envia para o canal padrao (TELEGRAM_DEFAULT_CHAT_ID)."""
+        default_chat = os.getenv("TELEGRAM_DEFAULT_CHAT_ID")
+        if not default_chat:
+            return "ERRO: TELEGRAM_DEFAULT_CHAT_ID nao configurado"
+        return self.send_message(default_chat, text)
+
+4.4 WhatsAppTool
+# tools/news/whatsapp_tool.py
+import os
+import httpx
+import re
+from agno.tools import Toolkit
+
+
+class WhatsAppTool(Toolkit):
+    """
+    Envia mensagens via WhatsApp Business API (Meta Cloud API).
+    Requer: WHATSAPP_TOKEN, WHATSAPP_PHONE_ID no .env
+    Docs: https://developers.facebook.com/docs/whatsapp/cloud-api
+    """
+
+    def __init__(self):
+        super().__init__(name="whatsapp")
+        self.token = os.getenv("WHATSAPP_TOKEN")
+        self.phone_id = os.getenv("WHATSAPP_PHONE_ID")
+        self.base_url = f"https://graph.facebook.com/v19.0/{self.phone_id}/messages"
+        self.register(self.send_message)
+        self.register(self.send_template)
+
+    def send_message(self, to: str, text: str) -> str:
+        """
+        Envia mensagem de texto para um numero WhatsApp.
+        Args:
+            to: numero E.164 sem + (ex: 5511999999999)
+            text: texto da mensagem (max 500 chars, sem Markdown)
+        Returns:
+            Confirmacao com message_id ou erro.
+        """
+        if not self.token or not self.phone_id:
+            return "ERRO: WHATSAPP_TOKEN ou WHATSAPP_PHONE_ID nao configurado"
+        if len(text) > 500:
+            text = text[:497] + '...'
+        # Remover Markdown
+        text = re.sub(r'[*_~`]', '', text)
+        text = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', text)
+        payload = {
+            'messaging_product': 'whatsapp',
+            'to': to.replace('+', '').replace(' ', ''),
+            'type': 'text',
+            'text': {'body': text, 'preview_url': False}
+        }
+        headers = {
+            'Authorization': f'Bearer {self.token}',
+            'Content-Type': 'application/json'
+        }
+        try:
+            with httpx.Client(timeout=10) as client:
+                resp = client.post(self.base_url, json=payload, headers=headers)
+                data = resp.json()
+                if 'messages' in data:
+                    return f"WhatsApp enviado. id: {data['messages'][0]['id']}"
+                return f"ERRO WhatsApp: {data.get('error', {}).get('message', 'erro')}"
+        except Exception as e:
+            return f"ERRO: {str(e)}"
+
+    def send_template(self, to: str, template_name: str, params: list) -> str:
+        """Envia mensagem via template pre-aprovado (obrigatorio para 1a mensagem)."""
+        if not self.token:
+            return "ERRO: WHATSAPP_TOKEN nao configurado"
+        payload = {
+            'messaging_product': 'whatsapp',
+            'to': to.replace('+', ''),
+            'type': 'template',
+            'template': {
+                'name': template_name,
+                'language': {'code': 'pt_BR'},
+                'components': [{'type': 'body', 'parameters': [{'type': 'text', 'text': p} for p in params]}]
+            }
+        }
+        headers = {'Authorization': f'Bearer {self.token}', 'Content-Type': 'application/json'}
+        try:
+            with httpx.Client(timeout=10) as client:
+                resp = client.post(self.base_url, json=payload, headers=headers)
+                data = resp.json()
+                if 'messages' in data:
+                    return f"Template {template_name} enviado para {to}"
+                return f"ERRO: {data.get('error', {}).get('message', 'erro')}"
+        except Exception as e:
+            return f"ERRO: {str(e)}"
+
+4.5 SMSTool
+# tools/news/sms_tool.py
+import os
+import httpx
+import re
+from agno.tools import Toolkit
+
+
+class SMSTool(Toolkit):
+    """
+    Envia SMS via Twilio REST API.
+    Requer: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM no .env
+    Docs: https://www.twilio.com/docs/sms/api
+    """
+
+    def __init__(self):
+        super().__init__(name="sms")
+        self.sid = os.getenv("TWILIO_ACCOUNT_SID")
+        self.token = os.getenv("TWILIO_AUTH_TOKEN")
+        self.from_number = os.getenv("TWILIO_FROM")
+        self.register(self.send_sms)
+        self.register(self.send_bulk_sms)
+
+    def send_sms(self, to: str, message: str) -> str:
+        """
+        Envia SMS para um numero.
+        Args:
+            to: numero no formato E.164 (ex: +5511999999999)
+            message: texto do SMS (max 160 chars)
+        Returns:
+            SID da mensagem ou erro.
+        """
+        if not all([self.sid, self.token, self.from_number]):
+            return "ERRO: variaveis Twilio nao configuradas"
+        # SMS nao tem formatacao
+        message = re.sub(r'[*_~`#\[\]()]', '', message).strip()
+        message = re.sub(r'https?://\S+', '[link]', message)
+        if len(message) > 160:
+            message = message[:157] + '...'
+        url = f"https://api.twilio.com/2010-04-01/Accounts/{self.sid}/Messages.json"
+        data = {'From': self.from_number, 'To': to, 'Body': message}
+        try:
+            with httpx.Client(timeout=10) as client:
+                resp = client.post(url, data=data, auth=(self.sid, self.token))
+                result = resp.json()
+                if result.get('sid'):
+                    return f"SMS enviado. SID: {result['sid']} | Status: {result['status']}"
+                return f"ERRO SMS: {result.get('message', 'desconhecido')}"
+        except Exception as e:
+            return f"ERRO: {str(e)}"
+
+    def send_bulk_sms(self, numbers: list, message: str) -> str:
+        """Envia o mesmo SMS para uma lista de numeros."""
+        ok, fail = 0, 0
+        for number in numbers:
+            result = self.send_sms(number, message)
+            if result.startswith('SMS enviado'):
+                ok += 1
+            else:
+                fail += 1
+        return f"Enviados: {ok} | Falhas: {fail}"
+
+4.6 NewsVaultReaderTool
+# tools/news/vault_reader_tool.py
+import os
+from pathlib import Path
+from agno.tools import Toolkit
+
+
+class NewsVaultReaderTool(Toolkit):
+    """Le arquivos do vault -- modulo de noticias."""
+
+    def __init__(self):
+        super().__init__(name="news_vault_reader")
+        self.vault = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.register(self.read)
+        self.register(self.read_latest)
+        self.register(self.list_unprocessed)
+
+    def read(self, path: str) -> str:
+        """Le arquivo do vault. Path relativo ao vault raiz."""
+        f = self.vault / path
+        return f.read_text(encoding='utf-8') if f.exists() else f"ERRO: {path} nao encontrado"
+
+    def read_latest(self, folder: str) -> str:
+        """Le o arquivo mais recente de uma pasta."""
+        d = self.vault / folder
+        if not d.exists():
+            return f"ERRO: {folder} nao existe"
+        files = sorted(d.glob('*.md'), reverse=True)
+        return files[0].read_text(encoding='utf-8') if files else 'Pasta vazia'
+
+    def list_unprocessed(self, folder: str = 'news/inbox') -> str:
+        """Lista noticias com processado: false no vault."""
+        d = self.vault / folder
+        if not d.exists():
+            return 'Sem noticias pendentes'
+        unprocessed = []
+        for f in sorted(d.glob('*.md'), reverse=True)[:5]:
+            content = f.read_text(encoding='utf-8')
+            count = content.count('processado: false')
+            if count > 0:
+                unprocessed.append(f"{f.name}: {count} pendentes")
+        return '\n'.join(unprocessed) if unprocessed else 'Todas processadas'
+
+4.7 NewsVaultWriterTool
+# tools/news/vault_writer_tool.py
+import os
+import re
+from pathlib import Path
+from agno.tools import Toolkit
+
+
+class NewsVaultWriterTool(Toolkit):
+    """Escreve arquivos no vault -- modulo de noticias."""
+
+    def __init__(self):
+        super().__init__(name="news_vault_writer")
+        self.vault = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.register(self.write)
+        self.register(self.append)
+        self.register(self.mark_processed)
+
+    def write(self, path: str, content: str, overwrite: bool = False) -> str:
+        """Escreve arquivo no vault. Cria pastas automaticamente."""
+        full = self.vault / path
+        if full.exists() and not overwrite:
+            return f"Ja existe: {path}. Use overwrite=True."
+        full.parent.mkdir(parents=True, exist_ok=True)
+        full.write_text(content, encoding='utf-8')
+        return f"Salvo em vault/{path}"
+
+    def append(self, path: str, content: str) -> str:
+        """Adiciona conteudo ao final de um arquivo."""
+        full = self.vault / path
+        if not full.exists():
+            return self.write(path, content)
+        existing = full.read_text(encoding='utf-8')
+        full.write_text(existing + '\n\n' + content, encoding='utf-8')
+        return f"Adicionado em vault/{path}"
+
+    def mark_processed(self, path: str, item_title: str) -> str:
+        """Marca um item como processado no arquivo de inbox."""
+        full = self.vault / path
+        if not full.exists():
+            return f"ERRO: {path} nao encontrado"
+        content = full.read_text(encoding='utf-8')
+        pattern = rf"(## {re.escape(item_title)}.*?processado: )false"
+        updated = re.sub(pattern, r'\1true', content, flags=re.DOTALL)
+        if updated == content:
+            return f"Item nao encontrado: {item_title}"
+        full.write_text(updated, encoding='utf-8')
+        return f"Marcado como processado: {item_title}"
+
+4.8 NewsLanceDBSearchTool
+# tools/news/lancedb_search_tool.py
+import os
+from pathlib import Path
+from agno.tools import Toolkit
+
+
+class NewsLanceDBSearchTool(Toolkit):
+    """Busca semantica no indice LanceDB das noticias."""
+
+    def __init__(self):
+        super().__init__(name="news_lancedb_search")
+        self.vault = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.lancedb_uri = os.getenv("LANCEDB_URI", "./vault/.lancedb")
+        self._kb = None
+        self.register(self.search_news)
+        self.register(self.find_related)
+
+    def _get_kb(self):
+        if self._kb is None:
+            try:
+                from agno.knowledge.text import TextKnowledgeBase
+                from agno.vectordb.lancedb import LanceDb, SearchType
+                self._kb = TextKnowledgeBase(
+                    path=str(self.vault / 'news'),
+                    vector_db=LanceDb(uri=self.lancedb_uri,
+                        table_name='news_articles',
+                        search_type=SearchType.hybrid)
+                )
+            except Exception as e:
+                return None, str(e)
+        return self._kb, None
+
+    def search_news(self, query: str, limit: int = 5) -> str:
+        """
+        Busca semantica nas noticias indexadas.
+        Args:
+            query: texto ou pergunta para buscar
+            limit: numero de resultados
+        Returns:
+            Noticias relevantes com score.
+        """
+        kb, err = self._get_kb()
+        if err:
+            return f"ERRO LanceDB: {err}"
+        try:
+            results = kb.search(query, num_documents=min(limit, 10))
+            if not results:
+                return 'Nenhum resultado encontrado'
+            return '\n\n'.join(f"[{r.score:.2f}] {r.content[:300]}" for r in results)
+        except Exception as e:
+            return f"ERRO na busca: {str(e)}"
+
+    def find_related(self, news_slug: str) -> str:
+        """Encontra noticias relacionadas por similaridade semantica."""
+        note_file = self.vault / f'news/resumos/{news_slug}.md'
+        if not note_file.exists():
+            return f"Noticia nao encontrada: {news_slug}"
+        content = note_file.read_text(encoding='utf-8')[:500]
+        return self.search_news(content, limit=3)
+
+
+5. Skills
+
+5.1 news_sources.md
+# vault/_config/skills/news_sources.md
+---
+skill: news_sources
+versao: 1.0
+contexto: coleta de noticias
+---
+
+# Avaliacao e Uso de Fontes de Noticias
+
+## Score de credibilidade (1-5)
+5 - Reuters, AP News, BBC, G1 (fontes primarias, fact-check rigoroso)
+4 - Folha, UOL Noticias, Estadao, InfoMoney
+3 - TechCrunch, The Verge, Wired (niche, geralmente confiaveis)
+2 - Blogs corporativos -- podem ter vies
+1 - Redes sociais -- nao usar sem verificacao
+
+## Fontes padrao por categoria
+
+### Tecnologia
+- https://techcrunch.com/feed/
+- https://www.theverge.com/rss/index.xml
+- https://olhardigital.com.br/feed/
+
+### Financas
+- https://infomoney.com.br/feed/
+- https://exame.com/feed/
+
+### Geral Brasil
+- https://g1.globo.com/rss/g1/
+- https://www1.folha.uol.com.br/feed/rss/folha-online.xml
+
+### Inteligencia Artificial
+- https://venturebeat.com/ai/feed/
+- https://techcrunch.com/tag/artificial-intelligence/feed/
+
+## Indicadores de baixa qualidade (EVITAR)
+- Titulo em CAPS com pontuacao excessiva
+- 'Voce nao vai acreditar...', 'O que a midia nao conta...'
+- Data de publicacao ausente ou muito antiga (>48h)
+- Sem byline / autor identificado
+
+## Regra de deduplicacao
+Duplicata se: mesmo fato + mesmo dia + similaridade de titulo > 80%
+Manter a versao da fonte com maior score de credibilidade.
+
+5.2 fact_checking.md
+# vault/_config/skills/fact_checking.md
+---
+skill: fact_checking
+versao: 1.0
+contexto: verificacao de fatos
+---
+
+# Fact-Checking -- Metodo de Verificacao
+
+## Principio central
+Em caso de duvida, NAO DISTRIBUIR.
+Uma noticia atrasada e melhor que uma noticia falsa.
+
+## Checklist rapido (30 segundos por noticia)
+[ ] Tem data recente (hoje ou ontem)?
+[ ] Tem fonte identificada com nome?
+[ ] Titulo condizente com o conteudo?
+[ ] Confirmacao em ao menos 1 outra fonte?
+
+## Sinais de desinformacao
+- Foto antiga usada como recente
+- Citacao de 'especialista' sem nome ou instituicao
+- Afirmacoes absolutas: 'sempre', 'nunca', 'todo mundo sabe'
+- URL com dominio suspeito
+- Ausencia de data clara
+
+## Agencias de fact-checking confiaveis (BR)
+- Agencia Lupa: https://lupa.uol.com.br/
+- Aos Fatos: https://www.aosfatos.org/
+- Fato ou Fake (G1): https://g1.globo.com/fato-ou-fake/
+
+5.3 channel_formats.md
+# vault/_config/skills/channel_formats.md
+---
+skill: channel_formats
+versao: 1.0
+contexto: distribuicao multicanal
+---
+
+# Formatos por Canal de Distribuicao
+
+## Telegram (Markdown, limite: 4096 chars)
+**[CATEGORIA]** | Titulo
+Paragrafo de contexto (2-3 linhas)
+Pontos principais:
+- Ponto 1
+- Ponto 2
+[Leia mais](URL)
+
+Emojis por categoria:
+Tecnologia: [tech]  Financas: [fin]  Brasil: [br]  Urgente: [!]
+
+## WhatsApp (texto simples, max 500 chars)
+CATEGORIA | TITULO EM MAIUSCULO
+Resumo em 2-3 frases sem jargao.
+Fonte: NOME_DA_FONTE
+Ver: URL_CURTA
+
+## SMS (texto puro, RIGIDO: 160 chars)
+Contar caracteres antes de enviar.
+[CAT] Titulo curto. Detalhe-chave. Fonte: URL
+
+Exemplo (158 chars):
+[TECH] Meta anuncia IA que escreve codigo.
+Disponivel para devs em mar/26. Fonte: TechCrunch
+
+5.4 alert_rules.md
+# vault/_config/skills/alert_rules.md
+---
+skill: alert_rules
+versao: 1.0
+contexto: alertas de breaking news
+---
+
+# Regras de Alerta Imediato
+
+## O que configura um breaking news
+- Noticia com impacto em seguranca publica
+- Mudanca brusca em mercados (>5%)
+- Declaracao de crise por governo ou banco central
+- Desastre natural com vitimas confirmadas
+- Hack ou vazamento de dados massivo (>1M usuarios)
+- Resultado eleitoral
+- Palavra-chave especifica do assinante
+
+## O que NAO e breaking news
+- Especulacao sem confirmacao
+- Noticia de niche sem impacto amplo
+- Opiniao ou editorial
+
+## Verificacao rapida para alertas
+Tempo maximo: 3 minutos
+Minimo: confirmar em 2 fontes grandes (Reuters, AP, G1, BBC)
+Se nao confirmar em 3min: NAO disparar.
+
+## Rate limits
+Max 3 alertas por hora por assinante
+Janela de silencio: 23h-7h (exceto seguranca publica)
+Mesmo fato nao dispara 2x (deduplicacao por hash)
+
+5.5 deep_research.md
+# vault/_config/skills/deep_research.md
+---
+skill: deep_research
+versao: 1.0
+contexto: pesquisa aprofundada
+---
+
+# Metodologia de Pesquisa Aprofundada
+
+## Quando usar
+- Noticia classificada como PRECISA_PESQUISA
+- Multiplos atores com posicoes conflitantes
+- Impacto economico ou social amplo
+
+## Framework 5W2H
+WHO: quem sao os atores envolvidos?
+WHAT: o que exatamente aconteceu?
+WHEN: quando e em que contexto historico?
+WHERE: onde e qual a abrangencia geografica?
+WHY: quais as causas e motivacoes?
+HOW: como aconteceu?
+HOW MUCH: qual a magnitude e impacto?
+
+## Hierarquia de fontes
+1. Documentos primarios: comunicados oficiais, legislacao
+2. Agencias internacionais: Reuters, AP, Bloomberg
+3. Veiculos estabelecidos com fact-check proprio
+4. Especialistas citados com nome e instituicao
+
+## Output estruturado obrigatorio
+1. Resumo executivo (max 150 palavras)
+2. Fontes consultadas com score
+3. Contexto historico relevante
+4. Posicoes divergentes
+5. O que ainda NAO se sabe
+6. Nivel de confianca: ALTO / MEDIO / BAIXO
+
+5.6 Skills restantes -- sumario
+
+
+6. Backend -- Router e Scheduler
+6.1 Router FastAPI
+# api/routers/news.py
+from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
+from api.auth.middleware import get_current_user
+from api.services.news_service import NewsService
+import asyncio, json
+
+router = APIRouter(prefix='/news', tags=['news'])
+service = NewsService()
+
+
+@router.get('/stats')
+async def get_stats(user=Depends(get_current_user)):
+    """Metricas: noticias coletadas, enviadas, bloqueadas."""
+    return await service.get_stats(user.id)
+
+
+@router.get('/feed')
+async def get_feed(category: str = None, limit: int = 20, user=Depends(get_current_user)):
+    """Feed de noticias verificadas. Filtro por categoria opcional."""
+    return await service.get_feed(user.id, category=category, limit=limit)
+
+
+@router.get('/digest/latest')
+async def get_latest_digest(period: str = 'morning', user=Depends(get_current_user)):
+    """Ultimo digest (morning ou evening) para o usuario."""
+    return await service.get_digest(user.id, period=period)
+
+
+@router.post('/collect/run')
+async def run_feed_collector(user=Depends(get_current_user)):
+    """Dispara FeedCollector manualmente."""
+    task_id = await service.run_agent('feed_collector', {}, user.id)
+    return {'task_id': task_id}
+
+
+@router.post('/research')
+async def deep_research(payload: dict, user=Depends(get_current_user)):
+    """Dispara DeepResearcher para URL ou slug especifico."""
+    task_id = await service.run_agent('deep_researcher', payload, user.id)
+    return {'task_id': task_id}
+
+
+@router.post('/subscribers')
+async def add_subscriber(payload: dict, user=Depends(get_current_user)):
+    """Adiciona assinante: {name, channels, categories, phone_telegram}."""
+    return await service.add_subscriber(user.id, payload)
+
+
+@router.post('/alert/test')
+async def test_alert(payload: dict, user=Depends(get_current_user)):
+    """Testa envio de alerta para um assinante especifico."""
+    return await service.send_test_alert(user.id, payload)
+
+
+@router.get('/events/live')
+async def live_events(user=Depends(get_current_user)):
+    """SSE: noticia_coletada, noticia_verificada, noticia_enviada."""
+    async def stream():
+        async for event in service.watch_events(user.id):
+            yield f"data: {json.dumps(event)}\n\n"
+            await asyncio.sleep(0)
+    return StreamingResponse(stream(), media_type='text/event-stream')
+
+6.2 Agendamentos
+# api/news/scheduler.py
+def register_news_schedules(scheduler):
+    """Registra agendamentos recorrentes do modulo News."""
+
+    # FeedCollector -- a cada 30 minutos
+    scheduler.schedule_job(
+        job_id="news_feed_collector",
+        cron="*/30 * * * *",
+        func=lambda: get_agent('feed_collector').run('Coletar noticias novas'),
+        description="FeedCollector -- coleta a cada 30min"
+    )
+
+    # AlertAgent -- a cada 5 minutos
+    scheduler.schedule_job(
+        job_id="news_alert_monitor",
+        cron="*/5 * * * *",
+        func=lambda: get_agent('alert_agent').run('Monitorar breaking news'),
+        description="AlertAgent -- monitoramento continuo"
+    )
+
+    # Digest matinal -- 7h
+    scheduler.schedule_job(
+        job_id="news_digest_morning",
+        cron="0 7 * * *",
+        func=lambda: get_agent('digest_agent').run('Gerar digest matinal'),
+        description="DigestAgent -- digest matinal 7h"
+    )
+
+    # Digest noturno -- 20h
+    scheduler.schedule_job(
+        job_id="news_digest_evening",
+        cron="0 20 * * *",
+        func=lambda: get_agent('digest_agent').run('Gerar digest noturno'),
+        description="DigestAgent -- digest noturno 20h"
+    )
+
+    # Analytics -- domingo 23h
+    scheduler.schedule_job(
+        job_id="news_analytics_weekly",
+        cron="0 23 * * 0",
+        func=lambda: get_agent('news_analytics').run('Analisar semana'),
+        description="AnalyticsAgent -- analise semanal"
+    )
+
+6.3 Variaveis de ambiente (.env)
+WhatsApp Business API exige conta verificada na Meta. Para testes usar sandbox: https://developers.facebook.com/docs/whatsapp/sandbox
+
+
+7. Setup e Instalacao
+Criar estrutura de pastas:
+mkdir -p agents/news tools/news
+touch agents/news/__init__.py tools/news/__init__.py
+mkdir -p vault/news/{config,inbox,pesquisas,resumos,fila,enviados,digests,analytics}
+Instalar dependencias:
+uv add feedparser httpx beautifulsoup4
+Criar arquivos de configuracao em vault/news/config/
+Adicionar variaveis de ambiente no .env
+Registrar agentes no agent_factory.py (secao 3.10)
+Registrar router e agendamentos no agent_os.py:
+from api.routers.news import router as news_router
+from api.news.scheduler import register_news_schedules
+app.include_router(news_router)
+# no lifespan apos workflow_scheduler.start():
+register_news_schedules(workflow_scheduler)
+Testar FeedCollector manualmente: POST /news/collect/run
+Testar alerta: POST /news/alert/test
+
+7.1 Obtendo credenciais
+Telegram
+Abrir Telegram e buscar @BotFather
+Enviar /newbot e seguir instrucoes
+Guardar token em TELEGRAM_BOT_TOKEN
+Para chat_id: enviar msg ao bot e acessar https://api.telegram.org/bot{TOKEN}/getUpdates
+
+WhatsApp Business API
+Criar conta em developers.facebook.com
+Criar app tipo Business e adicionar produto WhatsApp
+Copiar Phone Number ID e Access Token do painel
+Para producao: verificar empresa e numero (1-3 dias)
+Twilio oferece trial com USD 15 de credito gratis.
+
+
+
+Agent Workspace Platform  --  Modulo News Intelligence  --  Marco 2026
+9 agentes  |  8 tools  |  6 skills  |  Telegram + WhatsApp + SMS

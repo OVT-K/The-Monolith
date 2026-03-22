@@ -1,0 +1,1796 @@
+Agent Workspace Platform
+Modulo Tech Research Intelligence
+Documento Tecnico Completo -- 9 Agentes, 6 Tools, 6 Skills, GitHub API, Documentacao, Testes
+
+Marco 2026  |  9 agentes  |  6 tools  |  6 skills  |  pipeline automatico + manual
+Pre-requisito: plataforma com Fases 1-3. GitHub Token recomendado (evita rate limit).
+
+
+Sumario
+
+
+1. Visao Geral
+Modulo de pesquisa automatica e manual de tecnologias e ferramentas de software. Descobre repositorios em alta no GitHub, le documentacao oficial, padroniza o conhecimento para outros agentes, gera guias de configuracao, testes validados, receitas de uso e distribui para os agentes certos da plataforma.
+
+1.1 Os 9 agentes
+
+1.2 Fluxo completo do pipeline
+O AgentSkillUpdater e o unico que modifica agentes em producao. Sempre faz backup antes de modificar e nunca altera agentes em execucao (verifica status no Kanban).
+
+1.3 Integracao com a plataforma
+
+
+2. Estrutura do Vault e Configuracao
+2.1 Arvore de pastas
+vault/tech/
+├── config/
+│   ├── stack.md              # stack atual do projeto (manter atualizado manualmente)
+│   ├── project-context.md    # contexto, problemas atuais, areas de interesse
+│   └── watchlist.md          # ferramentas monitoradas para reavaliacao
+├── descobertas/
+│   └── YYYY-MM-DD.md         # output semanal do GitHubScout
+├── radar/
+│   └── {ferramenta}.md       # avaliacao de maturidade (TechRadar)
+├── documentacao/
+│   └── {ferramenta}/
+│       ├── README.md         # visao geral + instalacao
+│       ├── conceitos.md      # glossario e arquitetura
+│       ├── exemplos.md       # codigo funcional testado
+│       ├── configuracao.md   # setup completo
+│       ├── limitacoes.md     # o que evitar
+│       └── comparativo.md    # vs alternativas
+├── analises/
+│   ├── {ferramenta}-stack.md # impacto no stack (StackAnalyzer)
+│   └── {ferramenta}-uso.md   # oportunidades de uso (UsageAdvisor)
+├── guias/
+│   ├── {ferramenta}-setup.md # guia de setup validado
+│   └── {ferramenta}-.env.example
+├── testes/
+│   └── {ferramenta}-resultados.md # resultados dos testes
+├── recipes/
+│   └── {ferramenta}.md       # snippets prontos para usar
+├── updates/
+│   └── {ferramenta}-distribuicao.md # quais agentes foram atualizados
+└── analytics/
+    └── semana-{N}.md
+
+2.2 vault/tech/config/stack.md (criar manualmente)
+# vault/tech/config/stack.md
+---
+atualizado: 2026-03-20
+---
+
+## Stack Python
+- Runtime: Python 3.12 + uv
+- Framework: Agno (agentes) + FastAPI (API)
+- Banco: SQLite (workspace.db, agno.db) + LanceDB (vetores)
+- Frontend: HTML + HTMX
+- LLM: Groq (primario) + Gemini (fallback)
+
+## Dependencias principais
+- agno, fastapi, uvicorn, sqlalchemy, alembic
+- lancedb, watchdog, apscheduler
+- httpx, feedparser, beautifulsoup4
+
+## Areas com problemas atuais
+- Parse de PDFs: pdfplumber funciona mas lento em PDFs grandes
+- Busca semantica: LanceDB funcionando mas sem reranking
+
+## Tecnologias que estamos avaliando
+- None no momento
+
+2.3 vault/tech/config/project-context.md (criar manualmente)
+# vault/tech/config/project-context.md
+
+## Projetos ativos
+- Agent Workspace Platform (plataforma principal)
+- Bank Parser (parser de extratos bancarios)
+
+## Problemas que queremos resolver
+- Reducao de latencia nas chamadas de LLM
+- Melhor chunking para RAG no LanceDB
+- Parse mais rapido de PDFs complexos
+
+## Tecnologias de interesse
+- Reranking semantico
+- Structured outputs / JSON mode em LLMs
+- Caching de embeddings
+
+
+3. Codigo dos Agentes
+Todos em agents/techresearch/. Criar pasta com __init__.py vazio.
+
+3.1 GitHubScout Agent
+# agents/techresearch/github_scout_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from agno.tools.duckduckgo import DuckDuckGoTools
+from agno.tools.website import WebsiteTools
+from tools.techresearch.github_tool import GitHubTool
+from tools.techresearch.vault_writer_tool import TechVaultWriterTool
+from tools.techresearch.vault_reader_tool import TechVaultReaderTool
+
+
+def create_github_scout_agent() -> Agent:
+    """
+    GitHubScout Agent -- descobre repositorios em alta e avalia relevancia.
+    Roda automaticamente toda segunda as 8h.
+    Pode ser acionado manualmente com parametros especificos.
+    Output: vault/tech/descobertas/YYYY-MM-DD.md
+    """
+    return Agent(
+        name="GitHubScoutAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[
+            GitHubTool(),
+            DuckDuckGoTools(),
+            WebsiteTools(),
+            TechVaultWriterTool(),
+            TechVaultReaderTool(),
+        ],
+        instructions=_load_skill("github_scouting") + _load_skill("tech_evaluation") + """
+
+## Tarefa
+Descobrir repositorios GitHub em alta e avaliar relevancia para o stack do projeto.
+
+## Processo automatico (varredura semanal)
+1. Ler vault/tech/config/stack.md -- stack atual do projeto
+2. Buscar trending repos via GitHubTool.get_trending(language='python', since='weekly')
+3. Buscar trending repos via GitHubTool.get_trending(language='javascript', since='weekly')
+4. Para cada repo com stars > 500 nos ultimos 7 dias:
+   a. Ler README.md do repo
+   b. Avaliar: resolve algum problema atual do projeto?
+   c. Avaliar: substitui ou complementa alguma ferramenta do stack?
+   d. Verificar atividade: ultimo commit < 30 dias, issues abertas vs fechadas
+5. Buscar DuckDuckGo: '{nome_repo} use cases 2026'
+6. Calcular score de relevancia (0-100) com criterios:
+   - Stars/semana (30%), atividade recente (20%),
+   - Fit com stack (30%), qualidade docs (20%)
+7. Salvar TOP 10 em vault/tech/descobertas/YYYY-MM-DD.md
+8. Para repos com score >= 75: criar task no Kanban para DocReader
+
+## Processo manual (pesquisa especifica)
+Quando receber: '{nome_ferramenta}' ou '{url_github}'
+1. Buscar repo no GitHub via GitHubTool.search_repos(query)
+2. Ler README, wiki, releases recentes
+3. Buscar comparacoes: '{ferramenta} vs alternatives 2026'
+4. Calcular score e criar entrada detalhada
+5. Acionar DocReader imediatamente para aprofundar
+
+## Formato de output no vault
+Para cada repo descoberto:
+- nome, url, stars, forks, linguagem, ultima_atualizacao
+- descricao_curta (1 linha)
+- problema_que_resolve
+- fit_com_stack: alto/medio/baixo + justificativa
+- score: N/100
+- acao_recomendada: PESQUISAR / MONITORAR / IGNORAR
+        """,
+        markdown=True,
+        show_tool_calls=True,
+    )
+
+
+def _load_skill(name: str) -> str:
+    import os
+    from pathlib import Path
+    vault = Path(os.getenv("VAULT_PATH", "./vault"))
+    f = vault / "_config/skills" / f"{name}.md"
+    return f.read_text(encoding="utf-8") if f.exists() else ""
+
+3.2 TechRadar Agent
+# agents/techresearch/tech_radar_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from agno.tools.duckduckgo import DuckDuckGoTools
+from agno.tools.website import WebsiteTools
+from tools.techresearch.vault_writer_tool import TechVaultWriterTool
+from tools.techresearch.vault_reader_tool import TechVaultReaderTool
+
+
+def create_tech_radar_agent() -> Agent:
+    """
+    TechRadar Agent -- avalia maturidade, adocao e longevidade de tecnologias.
+    Classifica em quadrantes inspirados no Tech Radar da Thoughtworks.
+    Roda apos GitHubScout identificar uma nova tecnologia relevante.
+    """
+    return Agent(
+        name="TechRadarAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[DuckDuckGoTools(), WebsiteTools(), TechVaultWriterTool(), TechVaultReaderTool()],
+        instructions=_load_skill("tech_evaluation") + _load_skill("adoption_analysis") + """
+
+## Tarefa
+Avaliar a maturidade e risco de adocao de uma tecnologia especifica.
+
+## Quadrantes de classificacao
+ADOTAR: madura, amplamente usada, baixo risco, alto beneficio
+EXPERIMENTAR: promissora, adocao crescente, vale um projeto piloto
+AVALIAR: interessante, mas muito nova ou nicho -- monitorar
+EVITAR: problemas de manutencao, abandonada ou substituida por algo melhor
+
+## Criterios de avaliacao
+1. Maturidade: quanto tempo existe? versao estavel (>=1.0)?
+2. Adocao: quantas empresas/projetos usam? casos de uso documentados?
+3. Comunidade: issues respondidas, PRs ativos, Discord/Slack ativo?
+4. Documentacao: completa, atualizada, exemplos funcionais?
+5. Longevidade: empresa/fundacao por tras? financiamento? alternativas se morrer?
+6. Fit: resolve um problema real do nosso stack atual?
+
+## Processo
+1. Ler vault/tech/descobertas/ -- tecnologia a avaliar
+2. Buscar: '{ferramenta} production use cases 2025 2026'
+3. Buscar: '{ferramenta} problems issues complaints'
+4. Buscar: '{ferramenta} vs {alternativas}'
+5. Verificar PyPI/npm stats se aplicavel
+6. Classificar no quadrante com justificativa detalhada
+7. Atualizar vault/tech/radar/{ferramenta}.md
+
+## Output
+vault/tech/radar/{ferramenta}.md com:
+- quadrante: ADOTAR/EXPERIMENTAR/AVALIAR/EVITAR
+- score_geral: N/100
+- maturidade, adocao, comunidade, docs, longevidade (cada 0-10)
+- pontos_fortes (lista)
+- riscos (lista)
+- alternativas_conhecidas (lista)
+- recomendacao_final (1 paragrafo)
+        """,
+        markdown=True,
+    )
+
+3.3 DocReader Agent
+# agents/techresearch/doc_reader_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from agno.tools.website import WebsiteTools
+from tools.techresearch.doc_fetcher_tool import DocFetcherTool
+from tools.techresearch.vault_writer_tool import TechVaultWriterTool
+from tools.techresearch.vault_reader_tool import TechVaultReaderTool
+from tools.techresearch.github_tool import GitHubTool
+
+
+def create_doc_reader_agent() -> Agent:
+    """
+    DocReader Agent -- le documentacao oficial de forma aprofundada.
+    Extrai: conceitos-chave, API publica, exemplos de uso, configuracao,
+    limitacoes, integracao com outras ferramentas.
+    Output: vault/tech/documentacao/{ferramenta}/README.md + secoes
+    """
+    return Agent(
+        name="DocReaderAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[
+            WebsiteTools(),
+            DocFetcherTool(),
+            GitHubTool(),
+            TechVaultWriterTool(),
+            TechVaultReaderTool(),
+        ],
+        instructions=_load_skill("documentation_reading") + _load_skill("knowledge_extraction") + """
+
+## Tarefa
+Ler a documentacao oficial de uma ferramenta e extrair conhecimento estruturado.
+
+## Fontes de documentacao (em ordem de prioridade)
+1. Site oficial de docs (docs.{ferramenta}.com, {ferramenta}.readthedocs.io)
+2. README.md do repositorio principal no GitHub
+3. CHANGELOG.md e RELEASES para entender evolucao
+4. /examples e /docs folders do repositorio
+5. Notebooks Jupyter no repositorio (se existirem)
+6. Wiki do repositorio no GitHub
+
+## Secoes que DEVEM ser extraidas
+
+### 1. Visao geral
+- O que e a ferramenta e qual problema resolve (max 3 paragrafos)
+- Casos de uso primarios vs secundarios
+- Quem usa e em que escala
+
+### 2. Instalacao e requisitos
+- Comando exato de instalacao (pip, uv, npm, etc)
+- Versoes minimas de dependencias
+- Variaveis de ambiente necessarias
+
+### 3. Conceitos fundamentais
+- Glossario de termos proprios da ferramenta
+- Arquitetura interna (como funciona por baixo)
+- Objetos/classes principais e suas responsabilidades
+
+### 4. API e uso basico
+- 3-5 exemplos minimos funcionais em codigo
+- Parametros mais importantes com valores padrao
+- Erros comuns e como resolver
+
+### 5. Configuracao avancada
+- Todas as opcoes de configuracao relevantes
+- Exemplos de configuracao para producao
+- Integracao com outras ferramentas do stack
+
+### 6. Limitacoes e gotchas
+- O que a ferramenta NAO faz (importante!)
+- Armadilhas conhecidas e como evitar
+- Performance: quando fica lenta? quando nao usar?
+
+### 7. Alternativas
+- Ferramentas equivalentes com comparacao objetiva
+- Quando usar cada alternativa
+
+## Output
+Salvar em vault/tech/documentacao/{ferramenta}/
+- README.md (visao geral + instalacao)
+- conceitos.md (glossario e arquitetura)
+- exemplos.md (codigo funcional testado)
+- configuracao.md (setup completo)
+- limitacoes.md (o que evitar)
+- comparativo.md (vs alternativas)
+        """,
+        markdown=True,
+        show_tool_calls=True,
+    )
+
+3.4 StackAnalyzer Agent
+# agents/techresearch/stack_analyzer_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from agno.tools.duckduckgo import DuckDuckGoTools
+from tools.techresearch.vault_writer_tool import TechVaultWriterTool
+from tools.techresearch.vault_reader_tool import TechVaultReaderTool
+
+
+def create_stack_analyzer_agent() -> Agent:
+    """
+    StackAnalyzer Agent -- analisa como uma nova ferramenta se encaixa no stack.
+    Identifica conflitos, complementaridades e impacto na arquitetura existente.
+    """
+    return Agent(
+        name="StackAnalyzerAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[DuckDuckGoTools(), TechVaultWriterTool(), TechVaultReaderTool()],
+        instructions=_load_skill("stack_analysis") + """
+
+## Tarefa
+Analisar o impacto de adotar uma nova ferramenta no stack existente.
+
+## Processo
+1. Ler vault/tech/config/stack.md -- stack atual completo
+2. Ler vault/tech/documentacao/{ferramenta}/ -- docs extraidas
+3. Para cada ferramenta JA no stack:
+   a. Existe sobreposicao de funcionalidades? (conflito direto)
+   b. Existe complementaridade? (integra bem)
+   c. A nova ferramenta substitui alguma existente? (upgrade)
+4. Analisar impacto em:
+   - Dependencias: adiciona conflitos de versao?
+   - Performance: adiciona overhead significativo?
+   - Complexidade: curva de aprendizado do time?
+   - Manutenabilidade: mais ou menos codigo para manter?
+5. Criar cenario de adocao gradual (como introduzir sem quebrar nada)
+
+## Output em vault/tech/analises/{ferramenta}-stack.md
+- impacto_no_stack: baixo/medio/alto + justificativa
+- conflitos_detectados: lista com severidade
+- integracoes_possiveis: lista com exemplos
+- substitui: ferramenta X se adotado (ou null)
+- plano_adocao: passos graduais para introduzir
+- decisao_recomendada: ADOTAR / PILOTAR / ADIAR / REJEITAR
+        """,
+        markdown=True,
+    )
+
+3.5 KnowledgeStandardizer Agent
+# agents/techresearch/knowledge_standardizer_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.techresearch.vault_writer_tool import TechVaultWriterTool
+from tools.techresearch.vault_reader_tool import TechVaultReaderTool
+from tools.techresearch.skill_generator_tool import SkillGeneratorTool
+
+
+def create_knowledge_standardizer_agent() -> Agent:
+    """
+    KnowledgeStandardizer Agent -- transforma docs brutas em skills padronizadas.
+    Converte conhecimento tecnico no formato que outros agentes da plataforma entendem.
+    Este e o agente mais critico: sem ele, o conhecimento fica inacessivel.
+    """
+    return Agent(
+        name="KnowledgeStandardizerAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[TechVaultWriterTool(), TechVaultReaderTool(), SkillGeneratorTool()],
+        instructions=_load_skill("knowledge_standardization") + _load_skill("skill_writing") + """
+
+## Tarefa
+Converter a documentacao extraida em skills que outros agentes conseguem usar.
+
+## O problema que resolve
+DocReader extrai raw knowledge. Mas agentes nao leem documentacao --
+eles leem skills concisas em vault/_config/skills/.
+Este agente faz a conversao: docs detalhadas -> skills acionaveis.
+
+## Tipos de skills a gerar
+
+### Skill tipo 'como-usar' ({ferramenta}.md)
+Formato: o que e, quando usar, como instalar, exemplos minimos funcionais.
+Max 200 linhas. Agente deve conseguir usar a ferramenta so com essa skill.
+Salvar em: vault/_config/skills/{ferramenta}.md
+
+### Skill tipo 'integracao' ({ferramenta}-integration.md)
+Como integrar com as ferramentas do stack existente.
+Exemplos concretos de uso junto com FastAPI, Agno, SQLite, etc.
+Salvar em: vault/_config/skills/{ferramenta}-integration.md
+
+### Skill tipo 'gotchas' ({ferramenta}-gotchas.md)
+So os erros mais comuns e como evitar. Curto e direto.
+Salvar em: vault/_config/skills/{ferramenta}-gotchas.md
+
+### Entrada no skill-index
+Adicionar ao vault/_config/skills/INDEX.md:
+- {ferramenta}: o que e, quando usar, arquivos relacionados
+
+## Criterios de qualidade de uma skill
+- Um agente consegue usar a ferramenta apenas lendo essa skill? (teste mental)
+- Tem pelo menos 1 exemplo de codigo funcionando?
+- Esta atualizada para a versao atual?
+- Tem secao de 'quando NAO usar'?
+- Max 200 linhas (se maior, dividir em multiplos arquivos)
+
+## Output
+Arquivos em vault/_config/skills/ + atualizacao do INDEX.md
+Notificacao para AgentSkillUpdater ao concluir
+        """,
+        markdown=True,
+    )
+
+3.6 SetupGuide Agent
+# agents/techresearch/setup_guide_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from agno.tools.website import WebsiteTools
+from tools.techresearch.vault_writer_tool import TechVaultWriterTool
+from tools.techresearch.vault_reader_tool import TechVaultReaderTool
+from tools.techresearch.code_runner_tool import CodeRunnerTool
+
+
+def create_setup_guide_agent() -> Agent:
+    """
+    SetupGuide Agent -- gera guias de configuracao completos e testados.
+    Leva a ferramenta do zero ao funcionando no contexto do projeto.
+    Valida que os comandos realmente funcionam antes de documentar.
+    """
+    return Agent(
+        name="SetupGuideAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[
+            WebsiteTools(),
+            TechVaultWriterTool(),
+            TechVaultReaderTool(),
+            CodeRunnerTool(),
+        ],
+        instructions=_load_skill("setup_guide_writing") + """
+
+## Tarefa
+Criar guia de configuracao completo e validado para uma ferramenta.
+
+## O que torna um bom setup guide
+- Funciona do ZERO (sem pressupostos sobre o que ja esta instalado)
+- Comandos testados e verificados (usar CodeRunnerTool para validar)
+- Adaptado ao stack atual do projeto (ler vault/tech/config/stack.md)
+- Inclui .env.example com todas as variaveis necessarias
+- Tem secao de troubleshooting para os 5 erros mais comuns
+
+## Estrutura do guia
+
+### Pre-requisitos
+Lista exata do que precisa estar instalado antes (versoes minimas)
+
+### Instalacao
+Comandos exatos para o package manager do projeto (uv para Python, npm para JS)
+NUNCA pip install direto -- sempre uv add {pacote}
+
+### Configuracao inicial
+Variaveis de ambiente necessarias (.env)
+Arquivos de configuracao que precisam ser criados
+Permissoes e paths necessarios
+
+### Verificacao de funcionamento
+Script ou comando minimo para confirmar que esta funcionando
+Output esperado quando funciona corretamente
+
+### Integracao com o projeto
+Como adaptar para a arquitetura FastAPI + Agno existente
+Onde colocar o codigo de inicializacao no lifespan
+
+### Troubleshooting
+Os 5 erros mais comuns com causa e solucao
+
+## Validacao obrigatoria
+Usar CodeRunnerTool para executar cada comando de instalacao
+Verificar que nao ha conflitos com o pyproject.toml existente
+Marcar comandos como TESTADO ou TEORICO se nao foi possivel testar
+
+## Output
+vault/tech/guias/{ferramenta}-setup.md (guia completo)
+vault/tech/guias/{ferramenta}-.env.example (template de variaveis)
+        """,
+        markdown=True,
+    )
+
+3.7 TestSuggestor Agent
+# agents/techresearch/test_suggestor_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.techresearch.vault_writer_tool import TechVaultWriterTool
+from tools.techresearch.vault_reader_tool import TechVaultReaderTool
+from tools.techresearch.code_runner_tool import CodeRunnerTool
+
+
+def create_test_suggestor_agent() -> Agent:
+    """
+    TestSuggestor Agent -- gera e valida testes para novas ferramentas.
+    Cria: smoke tests, testes de integracao com o stack, benchmarks basicos.
+    Executa os testes via CodeRunnerTool e documenta resultados.
+    """
+    return Agent(
+        name="TestSuggestorAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[TechVaultWriterTool(), TechVaultReaderTool(), CodeRunnerTool()],
+        instructions=_load_skill("test_generation") + """
+
+## Tarefa
+Gerar, executar e documentar testes para validar uma nova ferramenta.
+
+## Tipos de testes a gerar
+
+### 1. Smoke test (sempre obrigatorio)
+Import + instanciacao basica + 1 operacao simples.
+Objetivo: confirmar que a ferramenta esta instalada e funcional.
+Deve rodar em < 5 segundos.
+
+### 2. Testes de funcionalidade core
+Testar as 3-5 funcoes mais importantes da ferramenta.
+Cada teste tem: input conhecido, output esperado, assertion clara.
+Baseado nos exemplos da documentacao -- se o proprio exemplo falha, a ferramenta esta quebrada.
+
+### 3. Teste de integracao com o stack
+Como a ferramenta se comporta dentro de um endpoint FastAPI?
+Funciona corretamente com o sistema de auth existente?
+Integra com o vault/LanceDB sem conflitos?
+
+### 4. Benchmark basico
+Medir latencia das operacoes principais.
+Comparar com a ferramenta atual que ela substitui/complementa.
+Identificar gargalos obvios de performance.
+
+### 5. Teste de edge cases
+O que acontece com input vazio? Input muito grande? Input invalido?
+A ferramenta falha graciosamente ou explode?
+
+## Processo
+1. Ler vault/tech/documentacao/{ferramenta}/exemplos.md
+2. Gerar arquivo tests/techresearch/test_{ferramenta}.py
+3. Executar via CodeRunnerTool: python -m pytest tests/techresearch/test_{ferramenta}.py -v
+4. Documentar: passou, falhou, tempo de execucao, erros encontrados
+5. Se falhou: investigar causa, atualizar limitacoes.md da ferramenta
+6. Salvar resultado em vault/tech/testes/{ferramenta}-resultados.md
+
+## Output
+tests/techresearch/test_{ferramenta}.py (arquivo de testes)
+vault/tech/testes/{ferramenta}-resultados.md (resultados documentados)
+        """,
+        markdown=True,
+    )
+
+3.8 UsageAdvisor Agent
+# agents/techresearch/usage_advisor_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from agno.tools.duckduckgo import DuckDuckGoTools
+from tools.techresearch.vault_writer_tool import TechVaultWriterTool
+from tools.techresearch.vault_reader_tool import TechVaultReaderTool
+
+
+def create_usage_advisor_agent() -> Agent:
+    """
+    UsageAdvisor Agent -- sugere casos de uso especificos para o projeto.
+    Conecta o que a ferramenta faz com os problemas reais do projeto.
+    Gera recipes: snippets prontos para usar em contextos especificos.
+    """
+    return Agent(
+        name="UsageAdvisorAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[DuckDuckGoTools(), TechVaultWriterTool(), TechVaultReaderTool()],
+        instructions=_load_skill("usage_patterns") + """
+
+## Tarefa
+Identificar oportunidades concretas de uso da ferramenta no projeto atual.
+
+## Processo
+1. Ler vault/tech/documentacao/{ferramenta}/ -- capacidades da ferramenta
+2. Ler vault/tech/config/project-context.md -- contexto e problemas do projeto
+3. Ler vault/projetos/ -- projetos ativos com seus roadmaps
+4. Para cada projeto ativo:
+   a. Existe uma tarefa/problema que esta ferramenta resolve?
+   b. Qual seria o impacto? (critico / melhoria / nice-to-have)
+   c. Qual o esforco de implementacao? (horas estimadas)
+5. Gerar 3-7 'recipes' de uso (snippets comentados prontos para usar)
+6. Gerar comparacao antes/depois: como era sem a ferramenta vs como fica com ela
+
+## Recipes
+Cada recipe tem:
+- titulo: '{acao} com {ferramenta}'
+- contexto: quando usar este recipe
+- codigo: snippet completo e funcional (copiavel direto)
+- notas: o que customizar para o projeto especifico
+
+## Output
+vault/tech/recipes/{ferramenta}.md (recipes prontos para usar)
+vault/tech/analises/{ferramenta}-uso.md (analise de oportunidades)
+        """,
+        markdown=True,
+    )
+
+3.9 AgentSkillUpdater Agent
+# agents/techresearch/agent_skill_updater_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.techresearch.vault_writer_tool import TechVaultWriterTool
+from tools.techresearch.vault_reader_tool import TechVaultReaderTool
+from tools.techresearch.agent_registry_tool import AgentRegistryTool
+
+
+def create_agent_skill_updater_agent() -> Agent:
+    """
+    AgentSkillUpdater Agent -- distribui novo conhecimento para os agentes certos.
+    Decide QUAIS agentes se beneficiam de uma nova skill e COMO atualiza-los.
+    Unico agente que modifica outros agentes em producao.
+    """
+    return Agent(
+        name="AgentSkillUpdaterAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[TechVaultWriterTool(), TechVaultReaderTool(), AgentRegistryTool()],
+        instructions=_load_skill("agent_skill_distribution") + """
+
+## Tarefa
+Distribuir o conhecimento de uma nova ferramenta para os agentes corretos.
+
+## Processo
+1. Ler vault/tech/documentacao/{ferramenta}/README.md
+2. Ler vault/tech/analises/{ferramenta}-stack.md
+3. Para cada agente existente na plataforma:
+   a. Esse agente usa o tipo de tarefa que a ferramenta resolve?
+   b. A ferramenta melhora o que esse agente ja faz?
+   c. Exemplo: nova ferramenta de PDF -> DocReader e QA Agent devem receber a skill
+4. Para cada agente afetado:
+   a. Injetar referencia a nova skill nas instructions do agente
+   b. Adicionar import da tool se for uma nova tool (nao uma skill)
+   c. Atualizar vault/agents/{nome}-agent.md com o changelog
+5. Criar notificacao: 'Agentes atualizados com {ferramenta}: [lista]'
+
+## Mapeamento padrao: ferramenta -> agentes
+Ferramenta de PDF: DocReader, QA, Bank Parser agents
+Ferramenta de busca semantica: todos os agentes que usam vault
+Ferramenta de API/HTTP: Integration agents, Publish agents
+Ferramenta de banco de dados: Task Service, Analytics agents
+Ferramenta de LLM: agent_factory (default model options)
+
+## Seguranca
+NUNCA modificar um agente que esta executando (verificar status no Kanban)
+SEMPRE criar backup do agente antes de modificar: vault/agents/backups/
+Modificacoes sao aditivas -- nunca remover instructions existentes
+Registrar changelog em vault/agents/{nome}-changelog.md
+
+## Output
+Agentes atualizados (instructions com nova skill referenciada)
+vault/tech/updates/{ferramenta}-distribuicao.md (log de quem foi atualizado)
+        """,
+        markdown=True,
+    )
+
+3.10 Registro no agent_factory.py
+# agent_factory.py -- adicionar entradas do modulo Tech Research
+
+from agents.techresearch.github_scout_agent import create_github_scout_agent
+from agents.techresearch.tech_radar_agent import create_tech_radar_agent
+from agents.techresearch.doc_reader_agent import create_doc_reader_agent
+from agents.techresearch.stack_analyzer_agent import create_stack_analyzer_agent
+from agents.techresearch.knowledge_standardizer_agent import create_knowledge_standardizer_agent
+from agents.techresearch.setup_guide_agent import create_setup_guide_agent
+from agents.techresearch.test_suggestor_agent import create_test_suggestor_agent
+from agents.techresearch.usage_advisor_agent import create_usage_advisor_agent
+from agents.techresearch.agent_skill_updater_agent import create_agent_skill_updater_agent
+
+AGENTS_TECHRESEARCH = {
+    'github_scout':           create_github_scout_agent,
+    'tech_radar':             create_tech_radar_agent,
+    'doc_reader':             create_doc_reader_agent,
+    'stack_analyzer':         create_stack_analyzer_agent,
+    'knowledge_standardizer': create_knowledge_standardizer_agent,
+    'setup_guide':            create_setup_guide_agent,
+    'test_suggestor':         create_test_suggestor_agent,
+    'usage_advisor':          create_usage_advisor_agent,
+    'agent_skill_updater':    create_agent_skill_updater_agent,
+}
+
+AGENTS = {**AGENTS, **AGENTS_TECHRESEARCH}
+
+
+4. Codigo das Tools
+Todas em tools/techresearch/. uv add httpx beautifulsoup4 lxml
+
+4.1 GitHubTool
+# tools/techresearch/github_tool.py
+import os
+import httpx
+from agno.tools import Toolkit
+from typing import Optional
+
+
+class GitHubTool(Toolkit):
+    """
+    Acessa a GitHub REST API para buscar repos, READMEs e trending.
+    Requer: GITHUB_TOKEN no .env (opcional, mas evita rate limiting).
+    """
+
+    def __init__(self):
+        super().__init__(name="github")
+        self.token = os.getenv("GITHUB_TOKEN")
+        self.base_url = "https://api.github.com"
+        self.headers = {
+            "Accept": "application/vnd.github.v3+json",
+            "User-Agent": "AgentWorkspace/1.0",
+        }
+        if self.token:
+            self.headers["Authorization"] = f"token {self.token}"
+        self.register(self.get_trending)
+        self.register(self.get_repo_info)
+        self.register(self.get_readme)
+        self.register(self.search_repos)
+        self.register(self.get_releases)
+
+    def get_trending(self, language: str = "", since: str = "weekly") -> str:
+        """
+        Retorna repositorios trending no GitHub.
+        Args:
+            language: linguagem de programacao (ex: python, javascript, ''=todos)
+            since: periodo (daily, weekly, monthly)
+        Returns:
+            Lista dos 25 repos em trending com stars e descricao.
+        """
+        # GitHub nao tem API oficial de trending -- usar scraping ou API publica
+        url = "https://api.github-trending.com/trending"
+        params = {"language": language, "since": since}
+        try:
+            with httpx.Client(timeout=15) as client:
+                resp = client.get(url, params=params, headers=self.headers)
+                if resp.status_code != 200:
+                    # Fallback: GitHub Search API por stars recentes
+                    return self._search_by_recent_stars(language)
+                repos = resp.json()
+                result = []
+                for r in repos[:25]:
+                    result.append(
+                        f"- [{r.get('name')}]({r.get('url')}) -- {r.get('description', '')}\n"
+                        f"  Stars: {r.get('stars')} (+{r.get('currentPeriodStars', '?')} esta semana)"
+                        f" | Lang: {r.get('language', 'N/A')}"
+                    )
+                return "\n".join(result)
+        except Exception as e:
+            return self._search_by_recent_stars(language)
+
+    def _search_by_recent_stars(self, language: str = "") -> str:
+        """Fallback: busca repos com muitas stars criados nos ultimos 30 dias."""
+        from datetime import datetime, timedelta
+        date_cutoff = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
+        q = f"stars:>100 created:>{date_cutoff}"
+        if language:
+            q += f" language:{language}"
+        url = f"{self.base_url}/search/repositories"
+        params = {"q": q, "sort": "stars", "order": "desc", "per_page": 20}
+        try:
+            with httpx.Client(timeout=15) as client:
+                resp = client.get(url, params=params, headers=self.headers)
+                if resp.status_code != 200:
+                    return f"ERRO GitHub API: {resp.status_code}"
+                items = resp.json().get("items", [])
+                result = []
+                for r in items:
+                    result.append(
+                        f"- [{r['full_name']}](https://github.com/{r['full_name']}) -- {r.get('description', '')}\n"
+                        f"  Stars: {r['stargazers_count']} | Lang: {r.get('language', 'N/A')}"
+                        f" | Updated: {r['updated_at'][:10]}"
+                    )
+                return "\n".join(result) if result else "Nenhum resultado"
+        except Exception as e:
+            return f"ERRO: {str(e)}"
+
+    def get_repo_info(self, owner_repo: str) -> str:
+        """
+        Retorna informacoes detalhadas de um repositorio.
+        Args:
+            owner_repo: no formato 'owner/repo' (ex: 'agno-agi/agno')
+        Returns:
+            Metadata: stars, forks, issues, ultima atualizacao, topicos.
+        """
+        url = f"{self.base_url}/repos/{owner_repo}"
+        try:
+            with httpx.Client(timeout=10) as client:
+                resp = client.get(url, headers=self.headers)
+                if resp.status_code == 404:
+                    return f"Repo nao encontrado: {owner_repo}"
+                if resp.status_code != 200:
+                    return f"ERRO: {resp.status_code}"
+                r = resp.json()
+                return (
+                    f"Repo: {r['full_name']}\n"
+                    f"Descricao: {r.get('description', 'N/A')}\n"
+                    f"Stars: {r['stargazers_count']} | Forks: {r['forks_count']}\n"
+                    f"Issues abertas: {r['open_issues_count']}\n"
+                    f"Linguagem principal: {r.get('language', 'N/A')}\n"
+                    f"Ultima atualizacao: {r['updated_at'][:10]}\n"
+                    f"Topicos: {', '.join(r.get('topics', []))}\n"
+                    f"Licenca: {r.get('license', {}).get('name', 'N/A')}\n"
+                    f"Homepage: {r.get('homepage', 'N/A')}"
+                )
+        except Exception as e:
+            return f"ERRO: {str(e)}"
+
+    def get_readme(self, owner_repo: str) -> str:
+        """
+        Retorna o conteudo do README.md de um repositorio.
+        Args:
+            owner_repo: 'owner/repo'
+        Returns:
+            Texto decodificado do README (max 8000 chars).
+        """
+        url = f"{self.base_url}/repos/{owner_repo}/readme"
+        try:
+            with httpx.Client(timeout=10) as client:
+                resp = client.get(url, headers=self.headers)
+                if resp.status_code != 200:
+                    return f"README nao encontrado para {owner_repo}"
+                import base64
+                content = base64.b64decode(resp.json().get("content", "")).decode("utf-8", errors="replace")
+                return content[:8000] + ("... [truncado]" if len(content) > 8000 else "")
+        except Exception as e:
+            return f"ERRO: {str(e)}"
+
+    def search_repos(self, query: str, language: str = "", min_stars: int = 100) -> str:
+        """
+        Busca repositorios por query.
+        Args:
+            query: termos de busca
+            language: filtrar por linguagem
+            min_stars: minimo de stars
+        Returns:
+            Top 10 resultados relevantes.
+        """
+        q = f"{query} stars:>={min_stars}"
+        if language:
+            q += f" language:{language}"
+        url = f"{self.base_url}/search/repositories"
+        params = {"q": q, "sort": "stars", "order": "desc", "per_page": 10}
+        try:
+            with httpx.Client(timeout=15) as client:
+                resp = client.get(url, params=params, headers=self.headers)
+                if resp.status_code != 200:
+                    return f"ERRO GitHub Search: {resp.status_code}"
+                items = resp.json().get("items", [])
+                result = []
+                for r in items:
+                    result.append(
+                        f"- {r['full_name']} ({r['stargazers_count']} stars)\n"
+                        f"  {r.get('description', '')}\n"
+                        f"  URL: https://github.com/{r['full_name']}"
+                    )
+                return "\n\n".join(result) if result else "Nenhum resultado"
+        except Exception as e:
+            return f"ERRO: {str(e)}"
+
+    def get_releases(self, owner_repo: str, limit: int = 5) -> str:
+        """
+        Retorna as ultimas releases de um repositorio.
+        Args:
+            owner_repo: 'owner/repo'
+            limit: numero de releases a retornar
+        Returns:
+            Lista de releases com tag, data e changelog resumido.
+        """
+        url = f"{self.base_url}/repos/{owner_repo}/releases"
+        try:
+            with httpx.Client(timeout=10) as client:
+                resp = client.get(url, headers=self.headers, params={"per_page": limit})
+                if resp.status_code != 200:
+                    return f"ERRO: {resp.status_code}"
+                releases = resp.json()
+                result = []
+                for r in releases:
+                    body = (r.get("body") or "")[:300]
+                    result.append(
+                        f"v{r['tag_name']} ({r['published_at'][:10]})\n"
+                        f"{body}"
+                    )
+                return "\n\n".join(result) if result else "Sem releases"
+        except Exception as e:
+            return f"ERRO: {str(e)}"
+
+4.2 DocFetcherTool
+# tools/techresearch/doc_fetcher_tool.py
+import httpx
+import re
+from pathlib import Path
+from bs4 import BeautifulSoup
+from agno.tools import Toolkit
+
+
+class DocFetcherTool(Toolkit):
+    """
+    Extrai documentacao estruturada de sites de docs comuns.
+    Suporta: ReadTheDocs, MkDocs, Docusaurus, GitHub Pages.
+    """
+
+    def __init__(self):
+        super().__init__(name="doc_fetcher")
+        self.register(self.fetch_docs_page)
+        self.register(self.fetch_docs_site)
+        self.register(self.discover_docs_url)
+
+    def fetch_docs_page(self, url: str, max_chars: int = 6000) -> str:
+        """
+        Extrai texto limpo de uma pagina de documentacao.
+        Args:
+            url: URL da pagina de docs
+            max_chars: limite de caracteres
+        Returns:
+            Texto estruturado da pagina.
+        """
+        headers = {"User-Agent": "Mozilla/5.0 (compatible; TechResearchAgent/1.0)"}
+        try:
+            with httpx.Client(timeout=20, follow_redirects=True) as client:
+                resp = client.get(url, headers=headers)
+                if resp.status_code != 200:
+                    return f"ERRO: HTTP {resp.status_code} em {url}"
+            soup = BeautifulSoup(resp.text, "html.parser")
+            # Remover nav, sidebar, footer
+            for tag in soup(["nav", "footer", "script", "style", "aside"]):
+                tag.decompose()
+            # Tentar encontrar o conteudo principal
+            main = (
+                soup.find("main") or
+                soup.find("article") or
+                soup.find(class_=re.compile(r"content|doc|markdown", re.I)) or
+                soup.find("body")
+            )
+            if not main:
+                return "ERRO: nao foi possivel extrair conteudo"
+            # Preservar estrutura de headings
+            for h in main.find_all(["h1", "h2", "h3"]):
+                level = int(h.name[1])
+                h.insert_before(soup.new_string("\n" + "#" * level + " "))
+            # Extrair texto
+            text = main.get_text(separator="\n", strip=True)
+            text = re.sub(r"\n{3,}", "\n\n", text)
+            return text[:max_chars] + ("\n... [truncado]" if len(text) > max_chars else "")
+        except Exception as e:
+            return f"ERRO ao buscar {url}: {str(e)}"
+
+    def fetch_docs_site(self, base_url: str, max_pages: int = 10) -> str:
+        """
+        Busca as paginas mais importantes de um site de documentacao.
+        Args:
+            base_url: URL raiz do site de docs
+            max_pages: numero maximo de paginas a extrair
+        Returns:
+            Conteudo concatenado das paginas principais.
+        """
+        # Descobrir paginas via sitemap.xml ou links internos
+        pages = self._discover_pages(base_url, max_pages)
+        results = []
+        for page_url in pages[:max_pages]:
+            content = self.fetch_docs_page(page_url, max_chars=3000)
+            if not content.startswith("ERRO"):
+                results.append(f"=== {page_url} ===\n{content}")
+        return "\n\n".join(results) if results else f"Nao foi possivel extrair de {base_url}"
+
+    def _discover_pages(self, base_url: str, limit: int) -> list:
+        """Descobre URLs de paginas de docs via sitemap ou crawl simples."""
+        headers = {"User-Agent": "Mozilla/5.0"}
+        # Tentar sitemap.xml primeiro
+        sitemap_urls = [
+            f"{base_url.rstrip('/')}/sitemap.xml",
+            f"{base_url.rstrip('/')}/sitemap_index.xml",
+        ]
+        for sitemap_url in sitemap_urls:
+            try:
+                with httpx.Client(timeout=10) as client:
+                    resp = client.get(sitemap_url, headers=headers)
+                    if resp.status_code == 200:
+                        soup = BeautifulSoup(resp.text, "xml")
+                        locs = [loc.text for loc in soup.find_all("loc")]
+                        return locs[:limit]
+            except:
+                continue
+        return [base_url]
+
+    def discover_docs_url(self, tool_name: str) -> str:
+        """
+        Descobre a URL da documentacao oficial de uma ferramenta.
+        Args:
+            tool_name: nome da ferramenta (ex: 'fastapi', 'lancedb')
+        Returns:
+            URL provavel da documentacao oficial.
+        """
+        candidates = [
+            f"https://docs.{tool_name}.com",
+            f"https://{tool_name}.readthedocs.io",
+            f"https://{tool_name}.dev",
+            f"https://{tool_name}.org/docs",
+            f"https://www.{tool_name}.com/docs",
+        ]
+        with httpx.Client(timeout=5, follow_redirects=True) as client:
+            for url in candidates:
+                try:
+                    resp = client.head(url)
+                    if resp.status_code < 400:
+                        return f"URL encontrada: {url}"
+                except:
+                    continue
+        return f"URL nao descoberta automaticamente para {tool_name}. Verificar manualmente."
+
+4.3 SkillGeneratorTool
+# tools/techresearch/skill_generator_tool.py
+import os
+from pathlib import Path
+from agno.tools import Toolkit
+from datetime import datetime
+
+
+class SkillGeneratorTool(Toolkit):
+    """
+    Gera e salva skills padronizadas no vault/_config/skills/.
+    Garante que o formato e consistente com o padrao da plataforma.
+    """
+
+    def __init__(self):
+        super().__init__(name="skill_generator")
+        self.vault = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.skills_dir = self.vault / "_config/skills"
+        self.register(self.create_skill)
+        self.register(self.update_skill_index)
+        self.register(self.list_existing_skills)
+
+    def create_skill(self, tool_name: str, skill_type: str, content: str) -> str:
+        """
+        Cria um arquivo de skill padronizado para uma ferramenta.
+        Args:
+            tool_name: nome da ferramenta (ex: lancedb, httpx)
+            skill_type: tipo da skill (how-to, integration, gotchas)
+            content: conteudo Markdown da skill
+        Returns:
+            Path do arquivo criado.
+        """
+        filename = f"{tool_name}.md" if skill_type == "how-to" else f"{tool_name}-{skill_type}.md"
+        skill_file = self.skills_dir / filename
+        frontmatter = (
+            f"---\n"
+            f"skill: {tool_name}\n"
+            f"tipo: {skill_type}\n"
+            f"versao: 1.0\n"
+            f"criado_por: KnowledgeStandardizerAgent\n"
+            f"data: {datetime.now().strftime('%Y-%m-%d')}\n"
+            f"---\n\n"
+        )
+        self.skills_dir.mkdir(parents=True, exist_ok=True)
+        skill_file.write_text(frontmatter + content, encoding="utf-8")
+        return f"Skill criada: vault/_config/skills/{filename}"
+
+    def update_skill_index(self, tool_name: str, description: str, files: list) -> str:
+        """
+        Atualiza vault/_config/skills/INDEX.md com a nova ferramenta.
+        Args:
+            tool_name: nome da ferramenta
+            description: o que a ferramenta faz (1 linha)
+            files: lista de arquivos de skill criados
+        Returns:
+            Confirmacao de atualizacao.
+        """
+        index_file = self.skills_dir / "INDEX.md"
+        entry = f"\n## {tool_name}\n- **O que e**: {description}\n"
+        entry += "- **Skills**: " + ", ".join(f"`{f}`" for f in files) + "\n"
+        entry += f"- **Adicionado**: {datetime.now().strftime('%Y-%m-%d')}\n"
+        if index_file.exists():
+            existing = index_file.read_text(encoding="utf-8")
+            index_file.write_text(existing + entry, encoding="utf-8")
+        else:
+            index_file.write_text("# Indice de Skills\n" + entry, encoding="utf-8")
+        return f"INDEX.md atualizado com {tool_name}"
+
+    def list_existing_skills(self) -> str:
+        """Lista todas as skills existentes no vault."""
+        if not self.skills_dir.exists():
+            return "Pasta de skills nao encontrada"
+        files = list(self.skills_dir.glob("*.md"))
+        return "\n".join(f.stem for f in sorted(files)) if files else "Nenhuma skill encontrada"
+
+4.4 CodeRunnerTool
+# tools/techresearch/code_runner_tool.py
+import subprocess
+import os
+import tempfile
+from pathlib import Path
+from agno.tools import Toolkit
+
+
+class CodeRunnerTool(Toolkit):
+    """
+    Executa codigo Python e comandos de shell em ambiente seguro.
+    Usado pelo SetupGuide e TestSuggestor para validar comandos.
+    ATENCAO: executa codigo real -- usar com responsabilidade.
+    """
+
+    def __init__(self):
+        super().__init__(name="code_runner")
+        self.allowed_commands = ["uv", "python", "pytest", "pip", "node", "npm"]
+        self.register(self.run_python)
+        self.register(self.run_command)
+        self.register(self.run_pytest)
+
+    def run_python(self, code: str, timeout: int = 30) -> str:
+        """
+        Executa um snippet Python e retorna stdout + stderr.
+        Args:
+            code: codigo Python a executar
+            timeout: tempo maximo em segundos
+        Returns:
+            Output da execucao (stdout + stderr) ou erro.
+        """
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
+            f.write(code)
+            tmp_path = f.name
+        try:
+            result = subprocess.run(
+                ["python", tmp_path],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                cwd=os.getcwd()
+            )
+            output = ""
+            if result.stdout:
+                output += f"STDOUT:\n{result.stdout}\n"
+            if result.stderr:
+                output += f"STDERR:\n{result.stderr}\n"
+            output += f"Exit code: {result.returncode}"
+            return output if output.strip() else "Executou sem output"
+        except subprocess.TimeoutExpired:
+            return f"TIMEOUT: execucao excedeu {timeout}s"
+        except Exception as e:
+            return f"ERRO: {str(e)}"
+        finally:
+            os.unlink(tmp_path)
+
+    def run_command(self, command: str, timeout: int = 60) -> str:
+        """
+        Executa um comando de shell (restrito a comandos seguros).
+        Args:
+            command: comando a executar (ex: 'uv add httpx')
+            timeout: tempo maximo em segundos
+        Returns:
+            Output do comando.
+        """
+        parts = command.strip().split()
+        if not parts or parts[0] not in self.allowed_commands:
+            allowed = ", ".join(self.allowed_commands)
+            return f"BLOQUEADO: apenas estes comandos sao permitidos: {allowed}"
+        try:
+            result = subprocess.run(
+                parts,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                cwd=os.getcwd()
+            )
+            out = result.stdout + result.stderr
+            return out.strip() if out.strip() else f"Executou com exit code {result.returncode}"
+        except subprocess.TimeoutExpired:
+            return f"TIMEOUT: {command} excedeu {timeout}s"
+        except Exception as e:
+            return f"ERRO: {str(e)}"
+
+    def run_pytest(self, test_file: str, verbose: bool = True) -> str:
+        """
+        Executa testes pytest em um arquivo especifico.
+        Args:
+            test_file: path do arquivo de testes
+            verbose: se True, mostra detalhes de cada teste
+        Returns:
+            Resultado dos testes com contagem de passou/falhou.
+        """
+        if not Path(test_file).exists():
+            return f"Arquivo nao encontrado: {test_file}"
+        cmd = ["python", "-m", "pytest", test_file]
+        if verbose:
+            cmd.append("-v")
+        cmd.extend(["--tb=short", "--no-header"])
+        try:
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                cwd=os.getcwd()
+            )
+            return result.stdout + result.stderr
+        except subprocess.TimeoutExpired:
+            return "TIMEOUT: testes excederam 120s"
+        except Exception as e:
+            return f"ERRO ao executar pytest: {str(e)}"
+
+4.5 AgentRegistryTool
+# tools/techresearch/agent_registry_tool.py
+import os
+import re
+from pathlib import Path
+from datetime import datetime
+from agno.tools import Toolkit
+
+
+class AgentRegistryTool(Toolkit):
+    """
+    Modifica agentes existentes para incorporar novas skills.
+    Usado APENAS pelo AgentSkillUpdater -- operacao critica.
+    """
+
+    def __init__(self):
+        super().__init__(name="agent_registry")
+        self.vault = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.agents_dir = Path("agents")
+        self.register(self.list_agents)
+        self.register(self.get_agent_instructions)
+        self.register(self.add_skill_reference)
+        self.register(self.backup_agent)
+
+    def list_agents(self) -> str:
+        """Lista todos os agentes registrados no agent_factory.py."""
+        factory_file = Path("agent_factory.py")
+        if not factory_file.exists():
+            return "agent_factory.py nao encontrado"
+        content = factory_file.read_text(encoding="utf-8")
+        agents = re.findall(r'"([^"]+)":\s*create_\w+_agent', content)
+        return "\n".join(f"- {a}" for a in agents) if agents else "Nenhum agente encontrado"
+
+    def get_agent_instructions(self, agent_name: str) -> str:
+        """
+        Retorna as instructions atuais de um agente.
+        Args:
+            agent_name: nome do agente (ex: 'qa', 'research')
+        Returns:
+            Instructions atuais do agente.
+        """
+        # Buscar arquivo do agente
+        patterns = [
+            self.agents_dir / f"{agent_name}_agent.py",
+            self.agents_dir / f"{agent_name}.py",
+        ]
+        for pattern in patterns:
+            if pattern.exists():
+                content = pattern.read_text(encoding="utf-8")
+                # Extrair bloco de instructions
+                match = re.search(r'instructions\s*=\s*["\'](.+?)["\']', content, re.DOTALL)
+                if match:
+                    return match.group(1)[:1000] + "..."
+                return f"Instructions nao encontradas em {pattern}"
+        return f"Arquivo do agente nao encontrado: {agent_name}"
+
+    def add_skill_reference(self, agent_name: str, skill_file: str, justification: str) -> str:
+        """
+        Adiciona referencia a uma nova skill nas instructions de um agente.
+        OPERACAO CRITICA: faz backup antes de modificar.
+        Args:
+            agent_name: nome do agente a modificar
+            skill_file: nome do arquivo de skill (ex: 'httpx.md')
+            justification: por que esse agente precisa dessa skill
+        Returns:
+            Confirmacao de atualizacao ou erro.
+        """
+        # 1. Localizar arquivo
+        patterns = [
+            self.agents_dir / f"{agent_name}_agent.py",
+            self.agents_dir / f"{agent_name}.py",
+        ]
+        agent_file = None
+        for p in patterns:
+            if p.exists():
+                agent_file = p
+                break
+        if not agent_file:
+            return f"Agente nao encontrado: {agent_name}"
+        # 2. Backup
+        backup_result = self.backup_agent(agent_name)
+        if backup_result.startswith("ERRO"):
+            return backup_result
+        # 3. Adicionar _load_skill na lista de instructions
+        content = agent_file.read_text(encoding="utf-8")
+        skill_name = skill_file.replace(".md", "")
+        # Verificar se ja tem essa skill
+        if f'_load_skill("{skill_name}")' in content:
+            return f"Agente {agent_name} ja tem a skill {skill_name}"
+        # Injetar _load_skill antes do instructions block
+        injection = f'_load_skill("{skill_name}") +  # {justification} -- adicionado {datetime.now().strftime("%Y-%m-%d")} + '
+        # Buscar padrao de instructions= e adicionar antes
+        new_content = re.sub(
+            r'(instructions\s*=\s*)',
+            f'\\1{injection}',
+            content,
+            count=1
+        )
+        if new_content == content:
+            return f"AVISO: nao foi possivel localizar instructions em {agent_name}"
+        agent_file.write_text(new_content, encoding="utf-8")
+        return f"Skill {skill_name} adicionada ao agente {agent_name}"
+
+    def backup_agent(self, agent_name: str) -> str:
+        """Cria backup do arquivo do agente antes de modificar."""
+        backup_dir = self.vault / "agents/backups"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        patterns = [
+            Path("agents") / f"{agent_name}_agent.py",
+            Path("agents") / f"{agent_name}.py",
+        ]
+        for p in patterns:
+            if p.exists():
+                timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+                backup_file = backup_dir / f"{agent_name}_{timestamp}.py"
+                backup_file.write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
+                return f"Backup criado: {backup_file}"
+        return f"ERRO: arquivo do agente nao encontrado para backup: {agent_name}"
+
+4.6 TechVaultWriterTool + TechVaultReaderTool
+# tools/techresearch/vault_writer_tool.py
+import os
+from pathlib import Path
+from agno.tools import Toolkit
+
+
+class TechVaultWriterTool(Toolkit):
+    """Escreve arquivos no vault -- modulo Tech Research."""
+
+    def __init__(self):
+        super().__init__(name="tech_vault_writer")
+        self.vault = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.register(self.write)
+        self.register(self.append)
+
+    def write(self, path: str, content: str, overwrite: bool = False) -> str:
+        """Escreve arquivo. Cria pastas automaticamente. path relativo ao vault."""
+        full = self.vault / path
+        if full.exists() and not overwrite:
+            return f"Ja existe: {path}. Use overwrite=True para sobrescrever."
+        full.parent.mkdir(parents=True, exist_ok=True)
+        full.write_text(content, encoding="utf-8")
+        return f"Salvo em vault/{path}"
+
+    def append(self, path: str, content: str) -> str:
+        """Adiciona conteudo ao final de um arquivo."""
+        full = self.vault / path
+        if not full.exists():
+            return self.write(path, content)
+        existing = full.read_text(encoding="utf-8")
+        full.write_text(existing + "\n\n" + content, encoding="utf-8")
+        return f"Adicionado em vault/{path}"
+
+
+# tools/techresearch/vault_reader_tool.py
+
+class TechVaultReaderTool(Toolkit):
+    """Le arquivos do vault -- modulo Tech Research."""
+
+    def __init__(self):
+        super().__init__(name="tech_vault_reader")
+        self.vault = Path(os.getenv("VAULT_PATH", "./vault"))
+        self.register(self.read)
+        self.register(self.read_latest)
+        self.register(self.list_folder)
+
+    def read(self, path: str) -> str:
+        """Le arquivo do vault."""
+        f = self.vault / path
+        return f.read_text(encoding="utf-8") if f.exists() else f"ERRO: {path} nao encontrado"
+
+    def read_latest(self, folder: str) -> str:
+        """Le o arquivo mais recente de uma pasta."""
+        d = self.vault / folder
+        if not d.exists():
+            return f"ERRO: {folder} nao existe"
+        files = sorted(d.glob("*.md"), reverse=True)
+        return files[0].read_text(encoding="utf-8") if files else "Pasta vazia"
+
+    def list_folder(self, folder: str) -> str:
+        """Lista arquivos em uma pasta do vault."""
+        d = self.vault / folder
+        if not d.exists():
+            return f"ERRO: {folder} nao existe"
+        files = sorted(d.glob("*.md"))
+        return "\n".join(f.name for f in files) if files else "Pasta vazia"
+
+
+5. Skills
+
+5.1 github_scouting.md
+# vault/_config/skills/github_scouting.md
+---
+skill: github_scouting
+versao: 1.0
+contexto: descoberta de tecnologias
+---
+
+# Metodologia de Scouting no GitHub
+
+## O que torna um repo relevante para avaliar
+- Stars: creimento rapido (>200 stars/semana) ou muito util (>5K total)
+- Linguagem compativel com o stack (Python prioritario, JS secundario)
+- Ultima atualizacao ha menos de 30 dias
+- README com exemplos claros (sem README = red flag)
+- Issues fechadas em tempo razoavel (resposta da comunidade)
+
+## Red flags (descartar imediatamente)
+- Ultimo commit ha mais de 6 meses (abandonado)
+- README so em chines/japones sem traducao
+- Zero issues -- pode indicar ninguem usa de verdade
+- Fork de outro projeto sem diferenciais claros
+- Nome muito generico sem descricao
+
+## Categorias de relevancia para o stack atual
+CRITICO: resolve um problema que temos agora (priorizar pesquisa)
+UTIL: melhora algo que ja funciona (pesquisar quando tiver tempo)
+INTERESSANTE: tecnologia nova que pode ser util no futuro (monitorar)
+IRRELEVANTE: fora do escopo do projeto atual (ignorar)
+
+## Fontes alem do GitHub
+- Hacker News: https://news.ycombinator.com/show (Show HN)
+- /r/Python, /r/programming no Reddit
+- ThoughtWorks Tech Radar: https://www.thoughtworks.com/radar
+- State of JS / State of Python surveys anuais
+
+5.2 knowledge_standardization.md
+# vault/_config/skills/knowledge_standardization.md
+---
+skill: knowledge_standardization
+versao: 1.0
+contexto: criacao de skills
+---
+
+# Como Criar Skills que Outros Agentes Entendem
+
+## Principio central
+Uma skill e um arquivo .md que um agente le para saber como usar uma ferramenta.
+Se o agente nao consegue usar a ferramenta so com a skill, a skill esta incompleta.
+
+## Estrutura obrigatoria de uma skill 'how-to'
+
+### Secao 1: O que e (max 3 linhas)
+Responde: qual problema resolve? quando usar?
+
+### Secao 2: Instalacao (literalmente o comando)
+uv add {pacote}  # ou npm install, etc
+
+### Secao 3: Uso basico (codigo funcionando)
+Minimo 1 exemplo que pode ser copiado e executado.
+Sem placeholders ambiguos como '{your_api_key}' sem explicar onde obter.
+
+### Secao 4: Quando NAO usar
+Tao importante quanto o quando usar.
+Evita que o agente escolha a ferramenta errada para o problema errado.
+
+### Secao 5: Alternativas
+Se existe algo melhor para casos especificos, mencionar.
+
+## Regras de qualidade
+- Max 200 linhas (se maior: dividir em multiplos arquivos por topico)
+- Zero jargao sem definicao
+- Exemplos de codigo testados (marcados como TESTADO ou TEORICO)
+- Versao da ferramenta documentada no frontmatter
+- Sem links externos que podem morrer (internalizar o essencial)
+
+## Anti-patterns (o que nao fazer)
+- Copiar e colar a documentacao oficial inteira (muito longo)
+- So colocar links sem conteudo (agente nao consegue navegar)
+- Omitir erros comuns (o agente vai cometer os mesmos erros)
+- Usar tom pedagogico verboso (ser direto e tecnico)
+
+5.3 test_generation.md
+# vault/_config/skills/test_generation.md
+---
+skill: test_generation
+versao: 1.0
+contexto: geracao de testes
+---
+
+# Como Gerar Bons Testes para Novas Ferramentas
+
+## Hierarquia de testes (do mais para o menos importante)
+
+### 1. Smoke test (sempre comecar aqui)
+```python
+def test_smoke():
+    import {ferramenta}  # se falhar: nao esta instalado
+    obj = {ferramenta}.{ClassePrincipal}()  # se falhar: API quebrada
+    assert obj is not None
+```
+
+### 2. Happy path (o caso mais comum)
+Testar a operacao mais importante com dados validos.
+O teste DEVE passar se a ferramenta funciona como documentado.
+Se falhar: a documentacao esta errada ou a ferramenta esta quebrada.
+
+### 3. Edge cases criticos
+- Input vazio: o que retorna? excecao ou valor default?
+- Input muito grande: lida bem ou trava?
+- Input invalido: excecao clara ou silencioso?
+
+### 4. Integracao com o stack
+Sempre testar dentro do contexto de uso real:
+- Funciona numa rota FastAPI async?
+- Funciona com o sistema de auth existente?
+- Nao causa memory leak em uso repetido?
+
+## Convencoes para o projeto
+- Arquivos em: tests/techresearch/test_{ferramenta}.py
+- Fixtures em: tests/techresearch/conftest.py
+- Mock de APIs externas sempre (nao fazer chamadas reais em testes)
+- Tempo maximo por teste: 5 segundos
+
+## O que documentar apos rodar os testes
+- Versao testada da ferramenta
+- Passou / Falhou / Parcial
+- Tempo de execucao total
+- Erros encontrados (mesmo os esperados)
+- Comportamentos inesperados (mesmo que nao quebrem)
+
+5.4 setup_guide_writing.md
+# vault/_config/skills/setup_guide_writing.md
+---
+skill: setup_guide_writing
+versao: 1.0
+contexto: criacao de guias de setup
+---
+
+# Como Escrever um Setup Guide Que Funciona
+
+## Regra de ouro
+Seguir o guia de um computador zerado deve resultar em
+uma instalacao funcionando. Sem esta regra, o guia e inutil.
+
+## Checklist antes de publicar
+[ ] Testei cada comando na sequencia correta?
+[ ] Documentei os pre-requisitos exatos (com versoes)?
+[ ] Tem secao de verificacao (como saber que funcionou)?
+[ ] Tem troubleshooting para os erros mais comuns?
+[ ] Os exemplos de codigo funcionam de verdade?
+
+## Convencoes do projeto
+- Package manager Python: sempre uv (nao pip direto)
+- Package manager JS: npm ou yarn (conforme o projeto)
+- Variaveis de ambiente: sempre em .env, nunca hardcoded
+- Configuracao de inicializacao: sempre no lifespan do FastAPI
+
+## Como indicar status de cada passo
+TESTADO: comando foi executado e funcionou
+TEORICO: baseado na documentacao, nao foi possivel testar
+CUIDADO: pode variar por ambiente -- verificar antes
+
+## Erros mais comuns em qualquer setup
+1. Versao incompativel de dependencia -- sempre checar pyproject.toml antes
+2. Variavel de ambiente faltando -- sempre incluir .env.example
+3. Permissao de arquivo -- incluir chmod se necessario
+4. Conflito de porta -- documentar porta padrao e como mudar
+5. SSL/TLS em desenvolvimento -- documentar como desabilitar com seguranca
+
+5.5 stack_analysis.md
+# vault/_config/skills/stack_analysis.md
+---
+skill: stack_analysis
+versao: 1.0
+contexto: analise de compatibilidade de stack
+---
+
+# Como Analisar o Impacto de uma Nova Ferramenta no Stack
+
+## Stack atual do projeto (referencia)
+Ler sempre vault/tech/config/stack.md para o estado atual.
+Nunca assumir o stack de memoria -- pode estar desatualizado.
+
+## Tipos de impacto
+
+### Substituicao direta
+Nova ferramenta faz exatamente o que uma existente faz, porem melhor.
+Acao: plano de migracao gradual com periodo de coexistencia.
+Risco: regressions em funcionalidades que dependem da ferramenta antiga.
+
+### Complemento
+Nova ferramenta adiciona capacidade que nao existe no stack.
+Acao: adicionar diretamente -- baixo risco.
+Verificar: nao duplica parcialmente algo que ja existe.
+
+### Conflito
+Versoes incompativeis de dependencias compartilhadas.
+Acao: analisar se e possivel fixar versoes e manter compatibilidade.
+Vermelho: se o conflito e irresolvivel, rejeitar a ferramenta.
+
+## Criterios de decisao final
+ADOTAR: conflito=nenhum, beneficio=alto, esforco=baixo
+PILOTAR: conflito=baixo, beneficio=alto, esforco=medio
+ADIAR: conflito=medio OU beneficio=medio E esforco=alto
+REJEITAR: conflito=alto OU beneficio=baixo
+
+5.6 Skills restantes -- sumario
+
+
+6. Backend -- Router e Scheduler
+6.1 Router FastAPI
+# api/routers/techresearch.py
+from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
+from api.auth.middleware import get_current_user
+from api.services.techresearch_service import TechResearchService
+import asyncio, json
+
+router = APIRouter(prefix='/techresearch', tags=['techresearch'])
+service = TechResearchService()
+
+
+@router.post('/research')
+async def request_research(payload: dict, user=Depends(get_current_user)):
+    """
+    Dispara pesquisa manual de uma ferramenta.
+    Body: {tool_name: str, github_url: str (opcional), scope: full|quick}
+    """
+    task_id = await service.start_research(user.id, payload)
+    return {'task_id': task_id, 'status': 'started'}
+
+
+@router.get('/radar')
+async def get_tech_radar(user=Depends(get_current_user)):
+    """Retorna todas as tecnologias avaliadas com seus quadrantes."""
+    return await service.get_radar(user.id)
+
+
+@router.get('/discoveries')
+async def get_discoveries(limit: int = 20, user=Depends(get_current_user)):
+    """Lista descobertas recentes do GitHubScout."""
+    return await service.get_discoveries(user.id, limit=limit)
+
+
+@router.get('/skills')
+async def list_skills(user=Depends(get_current_user)):
+    """Lista todas as skills geradas para ferramentas pesquisadas."""
+    return await service.list_skills()
+
+
+@router.get('/tool/{tool_name}')
+async def get_tool_research(tool_name: str, user=Depends(get_current_user)):
+    """Retorna tudo que foi pesquisado sobre uma ferramenta especifica."""
+    return await service.get_tool_detail(tool_name)
+
+
+@router.get('/tool/{tool_name}/setup')
+async def get_setup_guide(tool_name: str, user=Depends(get_current_user)):
+    """Retorna o guia de configuracao de uma ferramenta."""
+    return await service.get_setup_guide(tool_name)
+
+
+@router.get('/tool/{tool_name}/tests')
+async def get_tests(tool_name: str, user=Depends(get_current_user)):
+    """Retorna os testes gerados e resultados para uma ferramenta."""
+    return await service.get_tests(tool_name)
+
+
+@router.post('/tool/{tool_name}/run-tests')
+async def run_tests(tool_name: str, user=Depends(get_current_user)):
+    """Reexecuta os testes de uma ferramenta."""
+    task_id = await service.run_agent('test_suggestor', {'tool': tool_name}, user.id)
+    return {'task_id': task_id}
+
+
+@router.get('/events/research/{task_id}')
+async def research_events(task_id: str, user=Depends(get_current_user)):
+    """SSE: atualizacoes em tempo real do pipeline de pesquisa."""
+    async def stream():
+        async for event in service.watch_research(task_id, user.id):
+            yield f"data: {json.dumps(event)}\n\n"
+            await asyncio.sleep(0)
+    return StreamingResponse(stream(), media_type='text/event-stream')
+
+6.2 Agendamentos
+# api/techresearch/scheduler.py
+def register_techresearch_schedules(scheduler):
+    """Registra agendamentos do modulo Tech Research."""
+
+    # GitHubScout -- toda segunda-feira as 8h
+    scheduler.schedule_job(
+        job_id='techresearch_github_scout_weekly',
+        cron='0 8 * * 1',
+        func=lambda: get_agent('github_scout').run(
+            'Executar varredura semanal de repositorios trending Python e JavaScript'
+        ),
+        description='GitHubScout -- varredura semanal de trending'
+    )
+
+    # TechRadar -- toda quarta as 10h (avalia descobertas da segunda)
+    scheduler.schedule_job(
+        job_id='techresearch_radar_update',
+        cron='0 10 * * 3',
+        func=lambda: get_agent('tech_radar').run(
+            'Avaliar descobertas da semana e atualizar o radar'
+        ),
+        description='TechRadar -- avaliacao de maturidade semanal'
+    )
+
+6.3 Variaveis de ambiente (.env)
+Sem GITHUB_TOKEN: GitHub API permite 60 requests/hora por IP. Com token: 5000/hora. Para uso intensivo, o token e essencial. Criar em github.com/settings/tokens (scope: public_repo).
+
+
+7. Como Instalar e Rodar
+7.1 Setup inicial
+Criar estrutura de pastas:
+mkdir -p agents/techresearch tools/techresearch
+touch agents/techresearch/__init__.py tools/techresearch/__init__.py
+mkdir -p tests/techresearch
+touch tests/techresearch/__init__.py
+mkdir -p vault/tech/{config,descobertas,radar,documentacao,analises,guias,testes,recipes,updates,analytics}
+Instalar dependencias:
+uv add httpx beautifulsoup4 lxml
+Criar arquivos de configuracao:
+vault/tech/config/stack.md        (ver secao 2.2)
+vault/tech/config/project-context.md (ver secao 2.3)
+Adicionar GITHUB_TOKEN ao .env (opcional mas recomendado)
+Registrar agentes (secao 3.10) e router/scheduler no agent_os.py:
+from api.routers.techresearch import router as techresearch_router
+from api.techresearch.scheduler import register_techresearch_schedules
+app.include_router(techresearch_router)
+# no lifespan:
+register_techresearch_schedules(workflow_scheduler)
+
+7.2 Primeiro uso: pesquisa manual
+Disparar pesquisa via API (ou via Chat da plataforma):
+POST /techresearch/research
+{"tool_name": "httpx", "scope": "full"}
+Acompanhar progresso via SSE:
+GET /techresearch/events/research/{task_id}
+Ao concluir, verificar o que foi gerado:
+GET /techresearch/tool/httpx         # visao geral
+GET /techresearch/tool/httpx/setup   # guia de setup
+GET /techresearch/tool/httpx/tests   # resultados dos testes
+GET /techresearch/skills              # skills geradas
+
+7.3 Fluxo de pesquisa automatica
+Na segunda-feira as 8h, o GitHubScout roda automaticamente e descobre os repositorios Python e JavaScript em alta na semana. Repos com score >= 75 geram automaticamente tasks no Kanban para o DocReader aprofundar. Na quarta-feira as 10h, o TechRadar avalia as descobertas da segunda e classifica em quadrantes. O resto do pipeline e disparado manualmente via Kanban ou via Chat com o agente.
+
+7.4 Como pedir pesquisa via Chat
+# No Chat da plataforma, com o QA Agent ou qualquer agente:
+"Pesquise a ferramenta httpx e gere skill para o vault"
+"Analise o repositorio github.com/astral-sh/uv"
+"Quais ferramentas novas de Python estao em alta esta semana?"
+"Gere um guia de setup para pydantic v2 no nosso projeto"
+"Rode os testes da ferramenta lancedb e me diga os resultados"
+
+
+
+Agent Workspace Platform  --  Modulo Tech Research Intelligence  --  Marco 2026
+9 agentes  |  6 tools  |  6 skills  |  GitHub API  |  pipeline automatico + manual

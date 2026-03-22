@@ -1,0 +1,97 @@
+Agent Workspace Platform
+Especificação de Módulos — Chat · Base de Conhecimento · Integrações
+
+Versão 2.0  ·  19 de março de 2026  ·  Status: aprovado para desenvolvimento
+
+
+Sumário
+
+
+1. Módulo Chat
+O módulo Chat é a interface principal de interação com os agentes. Vai além de um chat simples — suporta múltiplas conversas abertas simultaneamente, histórico persistente, anexo de arquivos e salvamento automático no vault.
+1.1 Visão geral do layout
+1.2 Funcionalidades detalhadas
+1.3 Salvamento automático no vault
+Nenhuma ação manual necessária. O agente decide o que salvar e informa de forma não intrusiva em 3 momentos distintos:
+
+
+O agente nunca sobrescreve notas existentes. Em caso de conflito, cria nova versão com sufixo de data.
+1.4 Regras de destino por tipo de conteúdo
+1.5 Configurações por usuário
+Salvar log de todas as conversas — on/off, padrão: on
+Toast de confirmação quando salvar — on/off, padrão: on
+Sumário automático ao encerrar sessão — on/off, padrão: on
+Desfazer salvamento disponível por N segundos — configurável, padrão: 10s
+Streaming visível por padrão — on/off, padrão: on
+
+
+2. Módulo Base de Conhecimento
+Interface visual do vault Obsidian dentro da plataforma. Permite busca semântica, visualização de conexões entre notas, edição direta, timeline de criação por agentes e sincronização automática.
+2.1 Visão geral das abas
+2.2 Funcionalidades detalhadas
+2.3 Estrutura do vault (mapeamento)
+2.4 Frontmatter obrigatório
+Toda nota criada por agente deve incluir frontmatter estruturado:
+date: YYYY-MM-DD | tags: [categoria, subcategoria] | status: ativo | agente: NomeAgent
+2.5 Busca semântica — como funciona
+LanceDB indexa todos os arquivos .md do vault em embeddings vetoriais
+Busca retorna resultados ordenados por similaridade semântica (0–100%)
+Reindexação automática ao detectar mudanças nos arquivos — sem ação manual
+Reindexação manual disponível via botão "sincronizar" no topbar
+Índice armazenado em /tmp/vault_lancedb — recriado se corrompido
+
+
+3. Módulo Integrations Factory
+Gerencia todas as conexões externas da plataforma — MCP servers, APIs REST, webhooks e OAuth. Inclui mapa visual de dependências agente-integração, logs filtráveis, sistema de alertas com regras configuráveis, editor de webhook com preview ao vivo e monitoramento de rate limits.
+3.1 Visão geral das abas
+3.2 Mapa de dependências
+O mapa mostra em tempo real quais agentes dependem de quais integrações. Permite identificar rapidamente o impacto de uma falha — se o Notion MCP cair, o mapa mostra imediatamente quais agentes ficam afetados.
+Nós de agentes no topo, integrações no centro, serviços externos implícitos
+Linhas tracejadas coloridas = dependência agente → integração
+Verde = conectado e saudável, Vermelho = erro ativo, Cinza = desconectado
+Clique em qualquer integração navega para os logs filtrados daquela integração
+Filtro por tipo (MCP, API, Webhook) restringe a visualização
+3.3 Sistema de logs
+3.4 Sistema de alertas
+Regras configuráveis que monitoram continuamente todas as integrações. Ao disparar, notificam no Slack #alertas e criam uma nota de incidente no vault.
+
+
+Alertas são configuráveis por integração. É possível pausar uma regra temporariamente sem deletá-la.
+3.5 Webhook editor
+Configura endpoint, método HTTP e agente receptor
+Editor JSON para payload de teste com syntax highlighting
+Preview ao vivo — atualiza em tempo real conforme o payload é editado:
+Preview do request completo (headers, método, URL)
+Preview do payload parseado em formato visual
+Preview da mensagem que será enviada ao agente
+Botão "Enviar payload de teste" — simula o request e retorna a resposta
+Secret de autenticação gerado automaticamente e mascarado na UI
+3.6 Rate limits e quotas
+3.7 Integrações suportadas
+
+
+4. Integração entre os 3 módulos
+Os 3 módulos são projetados para trabalhar juntos de forma fluida, com navegação direta entre eles.
+
+
+Toda nota criada pelo salvamento automático do Chat fica imediatamente disponível na busca semântica da Base de Conhecimento — sem reindexação manual.
+
+
+5. Implementação Backend
+5.1 Routers FastAPI
+5.2 Salvamento automático — implementação
+O salvamento automático é implementado como hooks Agno que interceptam a resposta antes de retornar ao usuário:
+Agent(hooks={"after_run": [auto_save_hook, detect_content_hook]})
+auto_save_hook — salva toda resposta em /chat-logs/ silenciosamente
+detect_content_hook — analisa a resposta e identifica tipo de conteúdo para salvar em pasta específica
+session_end_hook — gera sumário estruturado ao encerrar sessão
+5.3 Sincronização do vault
+Watcher em background monitora mudanças em vault/*.md via watchdog
+Ao detectar mudança, reindexação incremental via LanceDB (só notas alteradas)
+Badge de sincronização no topbar atualiza via SSE — sem polling
+Reindexação completa disponível via POST /knowledge/sync
+
+
+
+Agent Workspace Platform  ·  Módulos Chat, Conhecimento e Integrações  ·  v2.0  ·  Março 2026
+Aprovado para desenvolvimento — 3 módulos com layout e funcionalidades definidos

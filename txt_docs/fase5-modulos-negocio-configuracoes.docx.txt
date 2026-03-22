@@ -1,0 +1,168 @@
+Agent Workspace Platform
+Fase 5 — Modulos de Negocio + Configuracoes
+Documento Tecnico + Prompts Cursor Agent Mode
+Duracao: ~2 semanas
+Pre-requisito: Fase 4 completa
+Entregaveis: Marketing, Financeiro/MRR, AI Meeting, Brainstorm, Configuracoes, Export, Backup
+Sumario
+Parte 1 — Documento Tecnico
+1. Marketing
+InstagramAgent
+Posts: gancho forte, max 150 palavras, 3-5 hashtags, CTA
+TikTokAgent
+Roteiros: hook em 3s, estrutura problema/solucao, legenda
+XAgent
+Posts <=280 chars ou threads estruturadas
+Abas por plataforma com agente dedicado
+Preview visual do post antes de copiar
+Historico em vault/marketing/{plataforma}/
+2. Financeiro / MRR
+MRR e receita
+Input manual salvo em vault/financeiro/mrr.md
+Custo de tokens
+tokens_usados x preco_por_token (Groq/Gemini) — campo na tabela tasks
+GET /financial/tokens
+Custo por agente e projeto em USD e BRL
+Adicionar tokens_used e model_used na tabela tasks via migration Alembic.
+3. AI Meeting
+POST /meeting/start: {topic, agents} — cria sessao
+POST /meeting/{id}/next (SSE): round-robin com historico compartilhado
+POST /meeting/{id}/ask: direciona para agente especifico
+GET /meeting/{id}/summary: Doc Agent sumariza e salva em vault/meetings/
+4. Brainstorm Board
+POST /brainstorm/{id}/generate: agentes em paralelo (asyncio.gather)
+Cards arrastaveis com SortableJS
+POST /brainstorm/{id}/evaluate: Validator Agent pontua selecionadas
+POST /brainstorm/{id}/promote: salva em vault/ideias/
+5. Configuracoes, Export e Backup
+Modelo LLM padrao
+Groq ou Gemini por usuario — injetado em request.state.preferred_model
+Tema visual
+Claro/Escuro via data-theme no html element
+Export de dados
+Tasks: CSV | Workflows: JSON | Sessoes: Markdown
+Backup automatico
+APScheduler 2h da manha: copia SQLite para backup/ (7 dias)
+Parte 2 — Prompts Cursor Agent Mode
+Fase 4 deve estar completa. Execute os prompts nesta ordem.
+Prompt 1 — Marketing
+  Prompt 1 — Marketing
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer acao.
+TAREFA: Modulo Marketing com agentes por plataforma.
+1. Crie agents/marketing/instagram_agent.py, tiktok_agent.py, x_agent.py.
+   Instructions especificas de formato por plataforma.
+   Registre os 3 no agent_factory.py.
+2. Crie api/routers/marketing.py:
+   POST /marketing/{platform}/generate (SSE)
+   GET /marketing/{platform}/history
+3. Crie workspace/modules/marketing.html:
+   Tabs: Instagram | TikTok | X
+   Input para descrever conteudo
+   Streaming via EventSource
+   Preview visual no formato da plataforma
+   Historico de posts anteriores clicaveis
+4. Testes: generate retorna stream, post salvo no vault.
+ 
+Prompt 2 — Financeiro e MRR
+  Prompt 2 — Financeiro e MRR
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer acao.
+TAREFA: Modulo Financeiro e MRR.
+1. config/settings.py:
+   GROQ_PRICE_PER_1K_INPUT = 0.00002
+   GROQ_PRICE_PER_1K_OUTPUT = 0.00002
+   GEMINI_PRICE_PER_1K = 0.000015
+2. Migration: tokens_used (INT) e model_used (TEXT) na tabela tasks.
+   task_worker salva tokens_used ao concluir cada task.
+3. Crie api/routers/financial.py:
+   GET /financial/mrr — le vault/financeiro/mrr.md
+   POST /financial/mrr — salva entrada no vault
+   GET /financial/tokens?period=30d — custo por agente e projeto
+   GET /financial/summary — MRR atual, custo LLM mes, margem
+4. Crie workspace/modules/financial.html:
+   Stat cards: MRR, custo LLM, margem
+   Grafico MRR com Chart.js:
+   cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js
+   Tabela custo por agente
+5. Testes: task salva tokens_used. GET /financial/tokens calcula custo correto.
+ 
+Prompt 3 — AI Meeting e Brainstorm
+  Prompt 3 — AI Meeting e Brainstorm
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer acao.
+TAREFA: AI Meeting e Brainstorm Board.
+PARTE A — AI MEETING
+1. Crie api/routers/meeting.py:
+   POST /meeting/start — {topic, agents: list}
+   POST /meeting/{id}/next (SSE) — round-robin com historico compartilhado
+   POST /meeting/{id}/ask — direciona para agente especifico
+   GET /meeting/{id}/summary — Doc Agent sumariza, salva em vault/meetings/
+2. workspace/modules/meeting.html:
+   Checkboxes de agentes, input do tema, feed de mensagens por agente
+   Botoes: Proximo agente, Perguntar para... (dropdown), Encerrar e resumir
+PARTE B — BRAINSTORM
+3. Crie api/routers/brainstorm.py:
+   POST /brainstorm/{id}/generate — asyncio.gather para agentes em paralelo
+   POST /brainstorm/{id}/evaluate — Validator pontua selecionadas
+   POST /brainstorm/{id}/promote — salva em vault/ideias/
+4. workspace/modules/brainstorm.html:
+   Grid de cards SortableJS. Checkbox para selecionar.
+   Botoes: Gerar ideias, Avaliar selecionadas, Promover para vault
+5. Testes: 2 agentes respondem em meeting. Ideias geradas em paralelo.
+ 
+Prompt 4 — Configuracoes, Export e Backup
+  Prompt 4 — Configuracoes, Export e Backup
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer acao.
+TAREFA: Configuracoes, export e backup automatico.
+1. Migration: tabela user_settings.
+   Campos: user_id, llm_model, auto_save_log, auto_save_toast,
+   auto_save_summary, streaming_default, theme, notification_types, updated_at
+2. Crie api/routers/settings.py:
+   GET /settings — configuracoes do usuario
+   PUT /settings — atualiza, retorna HX-Trigger: theme-changed se mudou tema
+   GET /settings/export?type=tasks|sessions|workflows&format=csv|json|md
+   POST /settings/backup — copia workspace.db e agno.db para backup/
+3. Aplique configuracoes:
+   theme: document.documentElement.setAttribute("data-theme", theme)
+   llm_model: injetado em request.state.preferred_model
+4. Backup no APScheduler (2h da manha):
+   shutil.copy("workspace.db", "backup/YYYY-MM-DD/workspace.db")
+   cleanup_old_backups(keep=7)
+5. workspace/modules/settings.html: formulario, toggles, export, status backup.
+6. Testes: tema muda, export CSV valido, backup cria arquivos.
+ 
+Prompt 5 — Validacao Final Plataforma
+  Prompt 5 — Validacao Final Plataforma
+Todos os prompts da Fase 5 concluidos.
+1. Registre todos os novos routers. Atualize sidebar.
+2. CHECKLIST COMPLETO DA PLATAFORMA:
+   FASE 1 — Fundacao:
+   [ ] Login/logout funcionando
+   [ ] Usuario A nao ve dados de usuario B
+   [ ] Fila async executa tasks em background com retry
+   [ ] Vault reindexado automaticamente ao editar .md
+   FASE 2 — Core:
+   [ ] Dashboard com dados reais em tempo real
+   [ ] Chat com streaming visivel de tokens
+   [ ] Resposta salva automaticamente no vault
+   [ ] Kanban: drag-drop entre colunas de agentes
+   [ ] Notificacoes SSE ao concluir tarefa
+   FASE 3 — Workflows:
+   [ ] Workflow 3 agentes com contexto passado entre etapas
+   [ ] Pausa e retomada funcionam
+   [ ] Roadmap Agent prioriza com RICE
+   [ ] Cmd+K abre busca com resultados
+   FASE 4 — Factories:
+   [ ] Busca semantica retorna resultados do vault
+   [ ] Editor de notas salva no disco
+   [ ] Agente criado no Factory disponivel no Chat
+   [ ] Skill associada modifica behavior do agente
+   FASE 5 — Negocio:
+   [ ] Marketing gera post formatado
+   [ ] Financeiro mostra custo de tokens por agente
+   [ ] AI Meeting com 2+ agentes conversando
+   [ ] Export de tasks em CSV funciona
+   [ ] Backup diario cria arquivos em backup/
+3. uv run pytest tests/ -v --cov=api
+4. git add -A && git commit -m "v1.0.0: plataforma completa"
+   git tag v1.0.0
+ 
+Agent Workspace  Fase 5 — Modulos de Negocio + Configuracoes — 2026

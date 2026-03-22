@@ -1,0 +1,1442 @@
+Agent Workspace Platform
+Modulo Vida Pessoal
+Documento Tecnico Completo -- 50 Agentes, 5 Tools, 5 Skills, 10 Dominios da Vida
+
+Marco 2026  |  50 agentes  |  10 dominios  |  5 tools  |  5 skills  |  dados 100% locais
+Todos os dados pessoais ficam EXCLUSIVAMENTE no vault local. Nenhum dado e enviado para APIs externas sem consentimento explicito. O WeatherTool usa Open-Meteo (gratuita, anonima, sem chave).
+
+
+Sumario
+
+
+1. Visao Geral do Modulo
+10 dominios da vida pessoal cobertos por 50 agentes especializados. O modulo e projetado para ser um assistente de vida completo: desde o briefing matinal ate a revisao semanal, passando por financas, saude, habitos, relacionamentos, lazer e carreira.
+
+1.1 Principios do modulo
+
+1.2 Os 50 agentes por dominio
+
+1.3 Agente central: DailyBriefing
+O DailyBriefing e o agente mais importante do modulo. Roda toda manha as 6h30 e sintetiza todos os outros modulos em um briefing de max 200 palavras. E o ponto de entrada da manha: compromissos, saude, financas, relacionamentos e uma pergunta de intencao para o dia.
+
+
+2. Vault -- Estrutura de Dados Pessoais
+vault/personal/
+├── config/
+│   ├── profile.md          # nome, cidade, preferencias gerais
+│   ├── morning-config.md   # configuracao do briefing matinal
+│   └── notifications.md    # o que notificar e quando
+├── saude/
+│   ├── medicamentos.md     # lista com doses e horarios
+│   ├── corpo/              # registros de peso e medidas
+│   ├── sintomas/           # log de sintomas por data
+│   └── ciclo/              # ciclo menstrual (se aplicavel)
+├── mente/
+│   ├── journal/            # entradas diarias de humor
+│   │   └── YYYY-MM-DD.md
+│   ├── meditacao/          # registros de sessao
+│   └── gratidao/           # entradas de gratidao
+├── financas/
+│   ├── budget.md           # orcamento por categoria
+│   ├── expenses.db         # banco SQLite de gastos
+│   ├── dividas.md          # mapa de dividas
+│   └── assinaturas.md      # lista de assinaturas
+├── casa/
+│   ├── lista-compras.md    # lista de supermercado
+│   ├── receitas/           # receitas favoritas
+│   ├── manutencao.md       # log de manutencoes
+│   └── inventario.md       # bens da casa
+├── relacionamentos/
+│   ├── lembretes.md        # aniversarios e follow-ups
+│   ├── presentes.md        # historico de presentes
+│   └── calendario-familia.md
+├── aprendizado/
+│   ├── livros.md           # lista e notas de livros
+│   ├── cursos.md           # cursos em andamento
+│   ├── habilidades.md      # progresso em habilidades
+│   └── ideias.md           # captura de ideias
+├── lazer/
+│   ├── watchlist.md        # filmes e series
+│   ├── viagens/            # planos e historico
+│   ├── hobbies.md          # progresso em hobbies
+│   └── travel-profile.md   # estilo e preferencias de viagem
+├── carreira/
+│   ├── conquistas.md       # log de realizacoes
+│   ├── candidaturas.md     # processo seletivo
+│   ├── networking.md       # contatos profissionais
+│   └── metas-carreira.md
+├── documentos/
+│   ├── documentos.md       # lista com vencimentos
+│   ├── seguros.md          # apolices ativas
+│   └── prazos.md           # prazos burocraticos
+└── rotina/
+    ├── habits.db           # banco SQLite de habitos
+    ├── calendar.json       # calendario local
+    ├── metas/              # metas do dia/semana/mes
+    └── reviews/            # revisoes semanais
+
+2.1 vault/personal/config/profile.md (criar manualmente)
+# vault/personal/config/profile.md
+nome: [seu nome]
+cidade: Sao Paulo
+fuso_horario: America/Sao_Paulo
+briefing_hora: 06:30
+idioma: pt-BR
+
+## Preferencias do briefing
+incluir_clima: true
+incluir_financas: true
+incluir_medicamentos: true
+incluir_aniversarios: true
+incluir_habitos: true
+max_compromissos_exibir: 3
+
+2.2 vault/personal/config/morning-config.md
+# Configuracao da Rotina Matinal
+horario_despertar: 06:00
+horario_briefing: 06:30
+duracao_meditacao_min: 10
+meta_agua_ml: 2500
+treino_dias: [segunda, quarta, sexta]
+
+
+3. Codigo dos Agentes (Exemplos Completos)
+Todos os 50 agentes seguem o mesmo factory pattern. Abaixo os 5 mais importantes com codigo completo.
+
+3.1 DailyBriefing Agent (agente central)
+# agents/personal/daily_briefing_agent.py
+# Agente central: roda toda manha e sintetiza todos os modulos de vida pessoal
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.personal.personal_vault_tool import PersonalVaultTool
+from tools.personal.calendar_tool import PersonalCalendarTool
+from tools.personal.weather_tool import WeatherTool
+
+
+def create_daily_briefing_agent() -> Agent:
+    """
+    DailyBriefing Agent -- o agente mais importante do modulo.
+    Roda toda manha (6h30 por padrao) e monta um briefing
+    personalizado com tudo que importa para o dia.
+    """
+    return Agent(
+        name="DailyBriefingAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[PersonalVaultTool(), PersonalCalendarTool(), WeatherTool()],
+        instructions=_load_skill("daily_briefing") + """
+
+## Tarefa
+Montar o briefing diario personalizado para comecar o dia.
+
+## Fontes de dados a consultar (em ordem)
+1. vault/personal/rotina/morning-config.md -- preferencias da pessoa
+2. CalendarTool -- compromissos do dia
+3. WeatherTool -- clima para a cidade configurada
+4. vault/personal/financas/budget.md -- saldo e gastos recentes
+5. vault/personal/saude/medicamentos.md -- remedios do dia
+6. vault/personal/relacionamentos/lembretes.md -- aniversarios/follow-ups
+7. vault/personal/metas/hoje.md -- metas do dia
+8. vault/personal/habitos/hoje.md -- habitos pendentes
+
+## Estrutura do briefing
+
+### Bom dia, {nome}!
+Data, dia da semana, clima atual
+
+### Hoje
+Compromissos do dia (do calendario, ordenados por hora)
+Tarefa mais importante do dia (MIT -- Most Important Task)
+Prazo proximo ou urgencia que nao pode esquecer
+
+### Saude
+Medicamentos a tomar hoje
+Meta de agua do dia
+Treino planejado se houver
+
+### Relacionamentos
+Aniversario de hoje ou proximo (max 3 dias)
+Follow-up que estava agendado
+
+### Financeiro
+Saldo resumido se configurado
+Pagamento vencendo hoje ou amanha
+
+### Momento de intencao
+1 pergunta reflexiva baseada no contexto do dia
+(ex: 'O que tornaria este dia otimo?')
+
+## Tom
+Positivo, direto, pessoal. Max 200 palavras no total.
+Nao listar tudo -- destacar o que realmente importa.
+        """,
+        markdown=True,
+    )
+
+def _load_skill(name):
+    import os; from pathlib import Path
+    vault = Path(os.getenv("VAULT_PATH","./vault"))
+    f = vault / "_config/skills" / f"{name}.md"
+    return f.read_text(encoding="utf-8") if f.exists() else ""
+
+3.2 ExpenseTracker Agent
+# agents/personal/expense_tracker_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.personal.personal_vault_tool import PersonalVaultTool
+from tools.personal.expense_db_tool import ExpenseDBTool
+
+
+def create_expense_tracker_agent() -> Agent:
+    """
+    ExpenseTracker Agent -- registra e analisa gastos pessoais.
+    Pode receber entrada por texto, foto ou voz.
+    """
+    return Agent(
+        name="ExpenseTrackerAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[PersonalVaultTool(), ExpenseDBTool()],
+        instructions=_load_skill("personal_finance") + """
+
+## Registrar gasto
+Quando receber descricao de um gasto, extrair:
+- valor (em reais, ex: R$45,90)
+- categoria (ver lista abaixo)
+- descricao (o que foi comprado)
+- data (hoje se nao especificado)
+- metodo de pagamento (credito/debito/pix/dinheiro)
+
+## Categorias padrao
+alimentacao, transporte, saude, moradia, lazer,
+educacao, roupas, beleza, pets, assinaturas,
+presentes, emergencia, investimento, outros
+
+## Analise mensal (quando solicitado)
+1. Total gasto vs orcamento por categoria
+2. Categorias acima do limite (em vermelho)
+3. Tendencia vs mes anterior
+4. Top 3 gastos do mes
+5. Projecao de fechamento do mes
+
+## Alertas automaticos
+Quando uma categoria atingir 80% do orcamento mensal: AVISAR
+Quando atingir 100%: ALERTAR com destaque
+
+## Privacidade
+Dados financeiros ficam APENAS no vault local.
+Nunca enviar dados financeiros para APIs externas.
+        """,
+        markdown=True,
+    )
+
+3.3 MoodJournal Agent
+# agents/personal/mood_journal_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.personal.personal_vault_tool import PersonalVaultTool
+
+
+def create_mood_journal_agent() -> Agent:
+    """
+    MoodJournal Agent -- registra humor e identifica padroes emocionais.
+    Simples de usar, profundo na analise.
+    """
+    return Agent(
+        name="MoodJournalAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[PersonalVaultTool()],
+        instructions=_load_skill("emotional_awareness") + """
+
+## Registrar entrada de humor
+Quando receber um relato sobre como a pessoa esta se sentindo:
+1. Identificar o humor primario (1-10 ou escala de emocoes)
+2. Identificar emocoes especificas mencionadas
+3. Identificar contexto: o que aconteceu? o que pode ter causado?
+4. Identificar necessidade nao atendida se houver
+5. Salvar em vault/personal/mente/journal/YYYY-MM-DD.md
+
+## Escala de humor simplificada
+1-2: Muito mal / Em crise
+3-4: Mal / Difícil
+5-6: Neutro / Ok
+7-8: Bem / Positivo
+9-10: Muito bem / Otimo
+
+## Analise de padroes (semanal/mensal)
+Quando solicitado analise:
+1. Humor medio do periodo
+2. Dias com humor baixo: quais contextos?
+3. Dias com humor alto: quais contextos?
+4. Palavras e temas mais recorrentes
+5. Pergunta reflexiva para a pessoa
+
+## Resposta ao relato
+Tom: acolhedor, sem julgamento, curioso
+Validar o sentimento primeiro, analise depois se solicitado
+Nunca dar conselhos nao solicitados sobre como sentir
+Se detectar sofrimento intenso: oferecer suporte profissional
+        """,
+        markdown=True,
+    )
+
+3.4 TravelPlanner Agent
+# agents/personal/travel_planner_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from agno.tools.duckduckgo import DuckDuckGoTools
+from agno.tools.website import WebsiteTools
+from tools.personal.personal_vault_tool import PersonalVaultTool
+
+
+def create_travel_planner_agent() -> Agent:
+    """
+    TravelPlanner Agent -- planeja viagens completas adaptadas ao estilo pessoal.
+    """
+    return Agent(
+        name="TravelPlannerAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[DuckDuckGoTools(), WebsiteTools(), PersonalVaultTool()],
+        instructions=_load_skill("travel_planning") + """
+
+## Tarefa
+Planejar viagens personalizadas ao estilo e orcamento da pessoa.
+
+## Perfil de viagem a consultar
+Ler vault/personal/lazer/travel-profile.md para entender:
+- Estilo: mochilao / conforto / luxo
+- Interesses: cultura / natureza / gastronomia / aventura
+- Restricoes: alimentares, fisicas, documentos
+- Orcamento tipico por tipo de viagem
+
+## Para cada viagem planejada, gerar:
+
+### Pre-viagem
+Checklist de documentos necessarios por destino
+Vistos e prazos de aplicacao
+Vacinas recomendadas com antecedencia necessaria
+Seguro viagem: quando e necessario
+
+### Orcamento detalhado
+Passagem (estimativa por pesquisa)
+Hospedagem por noite (faixa por categoria)
+Alimentacao por dia (estimativa local)
+Atracao e passeios principais
+Transporte local
+Total estimado com margem de 15%
+
+### Itinerario dia a dia
+Adaptado ao estilo: nao super-lotado, com tempo livre
+Horarios otimizados (evitar filas em atrações populares)
+Opcoes para cada dia (plano A e B caso chova)
+
+### Checklist de bagagem
+Personalizado para: destino, clima, duracao, atividades
+
+## Salvar em vault/personal/lazer/viagens/{destino}-{ano}.md
+        """,
+        markdown=True,
+    )
+
+3.5 HabitBuilder Agent
+# agents/personal/habit_builder_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.personal.personal_vault_tool import PersonalVaultTool
+from tools.personal.habit_db_tool import HabitDBTool
+
+
+def create_habit_builder_agent() -> Agent:
+    """
+    HabitBuilder Agent -- cria e acompanha habitos com base cientifica.
+    Baseado em Atomic Habits de James Clear.
+    """
+    return Agent(
+        name="HabitBuilderAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[PersonalVaultTool(), HabitDBTool()],
+        instructions=_load_skill("habit_formation") + """
+
+## Tarefa
+Ajudar a criar, manter e analisar habitos pessoais.
+
+## Criar novo habito
+Quando receber pedido de novo habito, aplicar framework:
+
+### 1. Tornar obvio (Cue)
+Quando e onde vai fazer? (implementacao de intencao)
+Qual gatilho ja existe que pode usar? (habit stacking)
+Ex: 'Depois de escovar os dentes, vou meditar 5 minutos'
+
+### 2. Tornar atrativo (Craving)
+Como tornar o habito mais apetitoso?
+O que pode combinar com algo que ja gosta?
+
+### 3. Tornar facil (Response)
+Regra dos 2 minutos: comecar com versao minima
+Reduzir fricao ao maximo
+
+### 4. Tornar satisfatorio (Reward)
+Como celebrar apos completar?
+Rastrear streak (nao quebrar a corrente)
+
+## Rastrear habitos
+Salvar em HabitDB: habito, data, completado (sim/nao)
+Calcular streak atual e recorde
+Calcular taxa de adesao (completados / total de dias)
+
+## Analise semanal
+Habitos com adesao > 80%: OTIMO, manter
+Habitos com adesao 50-80%: ATENCAO, o que esta dificultando?
+Habitos com adesao < 50%: REVISAR, habito muito grande ou momento errado?
+        """,
+        markdown=True,
+    )
+
+3.6 Registro no agent_factory.py
+# agent_factory.py -- Personal Life Module
+
+# SAUDE_CORPO
+from agents.personal.body_tracker_agent import create_body_tracker_agent
+from agents.personal.symptoms_log_agent import create_symptoms_log_agent
+from agents.personal.med_reminder_agent import create_med_reminder_agent
+from agents.personal.water_tracker_agent import create_water_tracker_agent
+from agents.personal.cycle_tracker_agent import create_cycle_tracker_agent
+
+# MENTE_EMOCOES
+from agents.personal.mood_journal_agent import create_mood_journal_agent
+from agents.personal.meditation_coach_agent import create_meditation_coach_agent
+from agents.personal.gratitude_logger_agent import create_gratitude_logger_agent
+from agents.personal.therapy_prep_agent import create_therapy_prep_agent
+from agents.personal.anxiety_manager_agent import create_anxiety_manager_agent
+
+# FINANCAS_PESSOAIS
+from agents.personal.expense_tracker_agent import create_expense_tracker_agent
+from agents.personal.budget_planner_agent import create_budget_planner_agent
+from agents.personal.debt_manager_agent import create_debt_manager_agent
+from agents.personal.investment_diary_agent import create_investment_diary_agent
+from agents.personal.subscription_audit_agent import create_subscription_audit_agent
+from agents.personal.tax_helper_agent import create_tax_helper_agent
+
+# CASA_LAR
+from agents.personal.shopping_list_agent import create_shopping_list_agent
+from agents.personal.recipe_manager_agent import create_recipe_manager_agent
+from agents.personal.cleaning_schedule_agent import create_cleaning_schedule_agent
+from agents.personal.maintenance_log_agent import create_maintenance_log_agent
+from agents.personal.home_inventory_agent import create_home_inventory_agent
+from agents.personal.pet_care_agent import create_pet_care_agent
+
+# RELACIONAMENTOS
+from agents.personal.contact_reminder_agent import create_contact_reminder_agent
+from agents.personal.family_calendar_agent import create_family_calendar_agent
+from agents.personal.gift_planner_agent import create_gift_planner_agent
+from agents.personal.social_energy_agent import create_social_energy_agent
+
+# APRENDIZADO_CRESCIMENTO
+from agents.personal.reading_tracker_agent import create_reading_tracker_agent
+from agents.personal.podcast_notes_agent import create_podcast_notes_agent
+from agents.personal.skill_progress_agent import create_skill_progress_agent
+from agents.personal.course_tracker_agent import create_course_tracker_agent
+from agents.personal.idea_capture_agent import create_idea_capture_agent
+
+# LAZER_ENTRETENIMENTO
+from agents.personal.watchlist_manager_agent import create_watchlist_manager_agent
+from agents.personal.travel_planner_agent import create_travel_planner_agent
+from agents.personal.hobby_tracker_agent import create_hobby_tracker_agent
+from agents.personal.event_finder_agent import create_event_finder_agent
+from agents.personal.game_tracker_agent import create_game_tracker_agent
+
+# CARREIRA_PROFISSIONAL
+from agents.personal.job_application_log_agent import create_job_application_log_agent
+from agents.personal.networking_tracker_agent import create_networking_tracker_agent
+from agents.personal.achievement_log_agent import create_achievement_log_agent
+from agents.personal.career_goals_agent import create_career_goals_agent
+
+# DOCUMENTOS_BUROCRACIA
+from agents.personal.document_manager_agent import create_document_manager_agent
+from agents.personal.deadline_tracker_agent import create_deadline_tracker_agent
+from agents.personal.password_manager_agent import create_password_manager_agent
+from agents.personal.insurance_manager_agent import create_insurance_manager_agent
+
+# ROTINA_PRODUTIVIDADE
+from agents.personal.morning_routine_agent import create_morning_routine_agent
+from agents.personal.evening_review_agent import create_evening_review_agent
+from agents.personal.weekly_review_agent import create_weekly_review_agent
+from agents.personal.life_wheel_agent import create_life_wheel_agent
+from agents.personal.habit_builder_agent import create_habit_builder_agent
+
+# Agentes centrais
+from agents.personal.daily_briefing_agent import create_daily_briefing_agent
+
+AGENTS_PERSONAL = {
+    "body_tracker": create_body_tracker_agent,
+    "symptoms_log": create_symptoms_log_agent,
+    "med_reminder": create_med_reminder_agent,
+    "water_tracker": create_water_tracker_agent,
+    "cycle_tracker": create_cycle_tracker_agent,
+    "mood_journal": create_mood_journal_agent,
+    "meditation_coach": create_meditation_coach_agent,
+    "gratitude_logger": create_gratitude_logger_agent,
+    "therapy_prep": create_therapy_prep_agent,
+    "anxiety_manager": create_anxiety_manager_agent,
+    "expense_tracker": create_expense_tracker_agent,
+    "budget_planner": create_budget_planner_agent,
+    "debt_manager": create_debt_manager_agent,
+    "investment_diary": create_investment_diary_agent,
+    "subscription_audit": create_subscription_audit_agent,
+    "tax_helper": create_tax_helper_agent,
+    "shopping_list": create_shopping_list_agent,
+    "recipe_manager": create_recipe_manager_agent,
+    "cleaning_schedule": create_cleaning_schedule_agent,
+    "maintenance_log": create_maintenance_log_agent,
+    "home_inventory": create_home_inventory_agent,
+    "pet_care": create_pet_care_agent,
+    "contact_reminder": create_contact_reminder_agent,
+    "family_calendar": create_family_calendar_agent,
+    "gift_planner": create_gift_planner_agent,
+    "social_energy": create_social_energy_agent,
+    "reading_tracker": create_reading_tracker_agent,
+    "podcast_notes": create_podcast_notes_agent,
+    "skill_progress": create_skill_progress_agent,
+    "course_tracker": create_course_tracker_agent,
+    "idea_capture": create_idea_capture_agent,
+    "watchlist_manager": create_watchlist_manager_agent,
+    "travel_planner": create_travel_planner_agent,
+    "hobby_tracker": create_hobby_tracker_agent,
+    "event_finder": create_event_finder_agent,
+    "game_tracker": create_game_tracker_agent,
+    "job_application_log": create_job_application_log_agent,
+    "networking_tracker": create_networking_tracker_agent,
+    "achievement_log": create_achievement_log_agent,
+    "career_goals": create_career_goals_agent,
+    "document_manager": create_document_manager_agent,
+    "deadline_tracker": create_deadline_tracker_agent,
+    "password_manager": create_password_manager_agent,
+    "insurance_manager": create_insurance_manager_agent,
+    "morning_routine": create_morning_routine_agent,
+    "evening_review": create_evening_review_agent,
+    "weekly_review": create_weekly_review_agent,
+    "life_wheel": create_life_wheel_agent,
+    "habit_builder": create_habit_builder_agent,
+    "daily_briefing": create_daily_briefing_agent,
+}
+AGENTS = {**AGENTS, **AGENTS_PERSONAL}
+
+
+4. Tools
+5 tools especificas do modulo de vida pessoal. Todas locais, sem APIs pagas.
+
+4.1 PersonalVaultTool (base de todos os agentes)
+# tools/personal/personal_vault_tool.py
+import os
+from pathlib import Path
+from datetime import datetime
+from agno.tools import Toolkit
+
+
+class PersonalVaultTool(Toolkit):
+    """
+    Vault de vida pessoal. Todos os dados ficam localmente.
+    Nunca envia dados pessoais para APIs externas.
+    """
+
+    def __init__(self):
+        super().__init__(name='personal_vault')
+        self.vault = Path(os.getenv('VAULT_PATH', './vault'))
+        self.register(self.read)
+        self.register(self.write)
+        self.register(self.append_today)
+        self.register(self.read_today)
+        self.register(self.list_recent)
+
+    def read(self, path: str) -> str:
+        """Le arquivo do vault pessoal."""
+        f = self.vault / path
+        return f.read_text(encoding='utf-8') if f.exists() else f'ERRO: {path} nao encontrado'
+
+    def write(self, path: str, content: str, overwrite: bool = False) -> str:
+        """Escreve arquivo no vault pessoal."""
+        full = self.vault / path
+        if full.exists() and not overwrite:
+            return f'Ja existe: {path}. Use overwrite=True.'
+        full.parent.mkdir(parents=True, exist_ok=True)
+        full.write_text(content, encoding='utf-8')
+        return f'Salvo em vault/{path}'
+
+    def append_today(self, folder: str, content: str) -> str:
+        """
+        Adiciona conteudo ao arquivo do dia atual na pasta especificada.
+        Args:
+            folder: pasta no vault (ex: 'personal/mente/journal')
+            content: conteudo a adicionar
+        Returns:
+            Confirmacao.
+        """
+        today = datetime.now().strftime('%Y-%m-%d')
+        file_path = self.vault / folder / f'{today}.md'
+        file_path.parent.mkdir(parents=True, exist_ok=True)
+        timestamp = datetime.now().strftime('%H:%M')
+        entry = f'\n## {timestamp}\n{content}\n'
+        if file_path.exists():
+            existing = file_path.read_text(encoding='utf-8')
+            file_path.write_text(existing + entry, encoding='utf-8')
+        else:
+            file_path.write_text(f'# {today}\n{entry}', encoding='utf-8')
+        return f'Adicionado em vault/{folder}/{today}.md'
+
+    def read_today(self, folder: str) -> str:
+        """Le o arquivo do dia atual de uma pasta."""
+        today = datetime.now().strftime('%Y-%m-%d')
+        f = self.vault / folder / f'{today}.md'
+        return f.read_text(encoding='utf-8') if f.exists() else f'Sem entradas hoje em {folder}'
+
+    def list_recent(self, folder: str, days: int = 7) -> str:
+        """Lista os arquivos recentes de uma pasta (ultimos N dias)."""
+        d = self.vault / folder
+        if not d.exists():
+            return f'Pasta nao existe: {folder}'
+        files = sorted(d.glob('*.md'), reverse=True)[:days]
+        return '\n'.join(f.name for f in files) if files else 'Nenhum arquivo encontrado'
+
+4.2 ExpenseDBTool (banco de gastos local)
+# tools/personal/expense_db_tool.py
+import os
+import sqlite3
+from pathlib import Path
+from datetime import datetime
+from agno.tools import Toolkit
+
+
+class ExpenseDBTool(Toolkit):
+    """
+    Banco de dados local de gastos pessoais.
+    Todos os dados ficam em vault/personal/financas/expenses.db
+    """
+
+    def __init__(self):
+        super().__init__(name='expense_db')
+        self.vault = Path(os.getenv('VAULT_PATH', './vault'))
+        self.db_path = str(self.vault / 'personal/financas/expenses.db')
+        self._init_db()
+        self.register(self.add_expense)
+        self.register(self.get_monthly_summary)
+        self.register(self.get_by_category)
+        self.register(self.get_budget_status)
+
+    def _init_db(self):
+        Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(self.db_path)
+        conn.execute('''CREATE TABLE IF NOT EXISTS expenses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            date TEXT NOT NULL,
+            amount REAL NOT NULL,
+            category TEXT NOT NULL,
+            description TEXT,
+            payment_method TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )''')
+        conn.execute('''CREATE TABLE IF NOT EXISTS budgets (
+            category TEXT PRIMARY KEY,
+            monthly_limit REAL NOT NULL
+        )''')
+        conn.commit()
+        conn.close()
+
+    def add_expense(self, amount: float, category: str,
+                     description: str = '', payment_method: str = '',
+                     date: str = '') -> str:
+        """
+        Registra um novo gasto.
+        Args:
+            amount: valor em R$
+            category: categoria do gasto
+            description: o que foi comprado
+            payment_method: credito/debito/pix/dinheiro
+            date: data (YYYY-MM-DD, padrao hoje)
+        Returns:
+            Confirmacao com total do mes na categoria.
+        """
+        today = date or datetime.now().strftime('%Y-%m-%d')
+        conn = sqlite3.connect(self.db_path)
+        conn.execute(
+            'INSERT INTO expenses (date, amount, category, description, payment_method) VALUES (?,?,?,?,?)',
+            (today, amount, category.lower(), description, payment_method)
+        )
+        conn.commit()
+        # Calcular total do mes na categoria
+        month = today[:7]
+        cursor = conn.execute(
+            "SELECT SUM(amount) FROM expenses WHERE category=? AND date LIKE ?",
+            (category.lower(), f'{month}%')
+        )
+        total = cursor.fetchone()[0] or 0
+        conn.close()
+        return f'Gasto registrado: R${amount:.2f} em {category}. Total no mes: R${total:.2f}'
+
+    def get_monthly_summary(self, year_month: str = '') -> str:
+        """Retorna resumo de gastos do mes."""
+        ym = year_month or datetime.now().strftime('%Y-%m')
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.execute(
+            '''SELECT category, SUM(amount) as total, COUNT(*) as count
+               FROM expenses WHERE date LIKE ? GROUP BY category ORDER BY total DESC''',
+            (f'{ym}%',)
+        )
+        rows = cursor.fetchall()
+        conn.close()
+        if not rows:
+            return f'Sem gastos registrados em {ym}'
+        total_geral = sum(r[1] for r in rows)
+        result = [f'Gastos de {ym} -- Total: R${total_geral:.2f}', '']
+        for cat, total, count in rows:
+            pct = total / total_geral * 100
+            result.append(f'  {cat}: R${total:.2f} ({pct:.0f}%) -- {count} lancamentos')
+        return '\n'.join(result)
+
+    def get_by_category(self, category: str, limit: int = 10) -> str:
+        """Retorna ultimos gastos de uma categoria."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.execute(
+            'SELECT date, amount, description, payment_method FROM expenses WHERE category=? ORDER BY date DESC LIMIT ?',
+            (category.lower(), limit)
+        )
+        rows = cursor.fetchall()
+        conn.close()
+        if not rows:
+            return f'Sem gastos em {category}'
+        result = [f'Ultimos gastos em {category}:']
+        for date, amount, desc, method in rows:
+            result.append(f'  {date}: R${amount:.2f} -- {desc or "sem descricao"} ({method or "?"})')
+        return '\n'.join(result)
+
+    def get_budget_status(self) -> str:
+        """Compara gastos do mes com os limites de orcamento."""
+        ym = datetime.now().strftime('%Y-%m')
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.execute(
+            '''SELECT e.category, SUM(e.amount) as spent, b.monthly_limit
+               FROM expenses e LEFT JOIN budgets b ON e.category = b.category
+               WHERE e.date LIKE ? GROUP BY e.category ORDER BY spent DESC''',
+            (f'{ym}%',)
+        )
+        rows = cursor.fetchall()
+        conn.close()
+        if not rows:
+            return 'Sem gastos ou orcamentos configurados'
+        result = [f'Status do orcamento -- {ym}:']
+        for cat, spent, limit in rows:
+            if limit:
+                pct = spent / limit * 100
+                status = 'OK' if pct < 80 else 'ATENCAO' if pct < 100 else 'ULTRAPASSADO'
+                result.append(f'  {status} {cat}: R${spent:.2f} / R${limit:.2f} ({pct:.0f}%)')
+            else:
+                result.append(f'  {cat}: R${spent:.2f} (sem limite definido)')
+        return '\n'.join(result)
+
+4.3 HabitDBTool (banco de habitos com streaks)
+# tools/personal/habit_db_tool.py
+import os
+import sqlite3
+from pathlib import Path
+from datetime import datetime, timedelta
+from agno.tools import Toolkit
+
+
+class HabitDBTool(Toolkit):
+    """Banco de dados local de habitos e streaks."""
+
+    def __init__(self):
+        super().__init__(name='habit_db')
+        self.db_path = str(Path(os.getenv('VAULT_PATH','./vault')) / 'personal/rotina/habits.db')
+        self._init_db()
+        self.register(self.add_habit)
+        self.register(self.check_habit)
+        self.register(self.get_streaks)
+        self.register(self.get_today_habits)
+
+    def _init_db(self):
+        Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(self.db_path)
+        conn.execute('''CREATE TABLE IF NOT EXISTS habits (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            frequency TEXT DEFAULT 'daily',
+            cue TEXT, reward TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )''')
+        conn.execute('''CREATE TABLE IF NOT EXISTS habit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            habit_name TEXT NOT NULL,
+            date TEXT NOT NULL,
+            completed INTEGER DEFAULT 0,
+            note TEXT,
+            UNIQUE(habit_name, date)
+        )''')
+        conn.commit(); conn.close()
+
+    def add_habit(self, name: str, frequency: str = 'daily',
+                   cue: str = '', reward: str = '') -> str:
+        """
+        Adiciona um novo habito.
+        Args:
+            name: nome do habito (ex: 'Meditar 10 min')
+            frequency: daily / weekdays / weekends / weekly
+            cue: gatilho do habito
+            reward: recompensa apos completar
+        Returns:
+            Confirmacao.
+        """
+        try:
+            conn = sqlite3.connect(self.db_path)
+            conn.execute('INSERT INTO habits (name, frequency, cue, reward) VALUES (?,?,?,?)',
+                         (name, frequency, cue, reward))
+            conn.commit(); conn.close()
+            return f'Habito criado: "{name}" | frequencia: {frequency}'
+        except sqlite3.IntegrityError:
+            return f'Habito "{name}" ja existe'
+
+    def check_habit(self, habit_name: str, completed: bool = True, note: str = '') -> str:
+        """
+        Registra se um habito foi completado hoje.
+        Args:
+            habit_name: nome do habito
+            completed: True se completou, False se nao
+            note: anotacao opcional
+        Returns:
+            Streak atual do habito.
+        """
+        today = datetime.now().strftime('%Y-%m-%d')
+        conn = sqlite3.connect(self.db_path)
+        conn.execute(
+            'INSERT OR REPLACE INTO habit_logs (habit_name, date, completed, note) VALUES (?,?,?,?)',
+            (habit_name, today, 1 if completed else 0, note)
+        )
+        conn.commit()
+        streak = self._calc_streak(conn, habit_name)
+        conn.close()
+        status = 'Completado!' if completed else 'Registrado como nao completado'
+        return f'{status} | Streak atual: {streak} dias'
+
+    def _calc_streak(self, conn, habit_name: str) -> int:
+        cursor = conn.execute(
+            'SELECT date FROM habit_logs WHERE habit_name=? AND completed=1 ORDER BY date DESC',
+            (habit_name,)
+        )
+        dates = [r[0] for r in cursor.fetchall()]
+        if not dates: return 0
+        streak = 0
+        check_date = datetime.now().date()
+        for d in dates:
+            if str(check_date) == d:
+                streak += 1
+                check_date -= timedelta(days=1)
+            else:
+                break
+        return streak
+
+    def get_streaks(self) -> str:
+        """Retorna streaks de todos os habitos."""
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.execute('SELECT name FROM habits ORDER BY name')
+        habits = [r[0] for r in cursor.fetchall()]
+        if not habits:
+            return 'Nenhum habito cadastrado'
+        result = ['Streaks atuais:']
+        for h in habits:
+            streak = self._calc_streak(conn, h)
+            emoji = '🔥' if streak >= 7 else '✓' if streak >= 1 else '○'
+            result.append(f'  {emoji} {h}: {streak} dias')
+        conn.close()
+        return '\n'.join(result)
+
+    def get_today_habits(self) -> str:
+        """Lista todos os habitos de hoje com status."""
+        today = datetime.now().strftime('%Y-%m-%d')
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.execute(
+            '''SELECT h.name, COALESCE(l.completed, -1) as status
+               FROM habits h LEFT JOIN habit_logs l ON h.name=l.habit_name AND l.date=?
+               ORDER BY h.name''', (today,)
+        )
+        rows = cursor.fetchall()
+        conn.close()
+        if not rows:
+            return 'Nenhum habito cadastrado'
+        result = [f'Habitos de hoje ({today}):']
+        for name, status in rows:
+            icon = '✓' if status == 1 else '✗' if status == 0 else '○'
+            result.append(f'  {icon} {name}')
+        return '\n'.join(result)
+
+4.4 WeatherTool (Open-Meteo, gratuita e anonima)
+# tools/personal/weather_tool.py
+import os
+import httpx
+from agno.tools import Toolkit
+
+
+class WeatherTool(Toolkit):
+    """
+    Retorna previsao do tempo via Open-Meteo (API gratuita, sem chave).
+    Open-Meteo: https://open-meteo.com/
+    """
+
+    def __init__(self):
+        super().__init__(name='weather')
+        self.register(self.get_weather)
+        self.register(self.get_forecast)
+
+    def get_weather(self, city: str = '', lat: float = None, lon: float = None) -> str:
+        """
+        Retorna clima atual de uma cidade.
+        Args:
+            city: nome da cidade (usa geocoding da Open-Meteo)
+            lat: latitude (alternativa ao nome)
+            lon: longitude (alternativa ao nome)
+        Returns:
+            Temperatura, condicao e umidade atuais.
+        """
+        try:
+            if not lat and city:
+                lat, lon = self._geocode(city)
+                if not lat:
+                    return f'Cidade nao encontrada: {city}'
+            elif not lat:
+                city_conf = os.getenv('PERSONAL_CITY', 'Sao Paulo')
+                lat, lon = self._geocode(city_conf)
+            url = 'https://api.open-meteo.com/v1/forecast'
+            params = {
+                'latitude': lat, 'longitude': lon,
+                'current': 'temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m',
+                'timezone': 'America/Sao_Paulo'
+            }
+            with httpx.Client(timeout=10) as client:
+                resp = client.get(url, params=params)
+                if resp.status_code != 200:
+                    return f'ERRO meteo: {resp.status_code}'
+            data = resp.json()['current']
+            code_desc = self._wmo_description(data.get('weather_code', 0))
+            return (
+                f'Clima em {city or "sua cidade"}:\n'
+                f'  Temperatura: {data["temperature_2m"]}°C\n'
+                f'  Condicao: {code_desc}\n'
+                f'  Umidade: {data["relative_humidity_2m"]}%\n'
+                f'  Chuva: {data["precipitation"]}mm\n'
+                f'  Vento: {data["wind_speed_10m"]}km/h'
+            )
+        except Exception as e:
+            return f'ERRO ao buscar clima: {str(e)}'
+
+    def _geocode(self, city: str):
+        try:
+            url = 'https://geocoding-api.open-meteo.com/v1/search'
+            with httpx.Client(timeout=10) as client:
+                resp = client.get(url, params={'name': city, 'count': 1, 'language': 'pt'})
+                results = resp.json().get('results', [])
+                if results:
+                    return results[0]['latitude'], results[0]['longitude']
+        except:
+            pass
+        return None, None
+
+    def _wmo_description(self, code: int) -> str:
+        descs = {0:'Ceu limpo',1:'Principalmente limpo',2:'Parcialmente nublado',3:'Nublado',
+                 45:'Neblina',51:'Chuvisco leve',61:'Chuva leve',63:'Chuva moderada',71:'Neve leve',
+                 80:'Pancadas de chuva',95:'Trovoada'}
+        for k in sorted(descs.keys(), reverse=True):
+            if code >= k:
+                return descs[k]
+        return 'Desconhecido'
+
+    def get_forecast(self, days: int = 7, city: str = '') -> str:
+        """Retorna previsao para os proximos N dias."""
+        try:
+            lat, lon = self._geocode(city or os.getenv('PERSONAL_CITY', 'Sao Paulo'))
+            if not lat:
+                return 'Cidade nao encontrada'
+            url = 'https://api.open-meteo.com/v1/forecast'
+            params = {
+                'latitude': lat, 'longitude': lon,
+                'daily': 'temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code',
+                'timezone': 'America/Sao_Paulo', 'forecast_days': min(days, 16)
+            }
+            with httpx.Client(timeout=10) as client:
+                resp = client.get(url, params=params)
+            daily = resp.json()['daily']
+            result = [f'Previsao {days} dias:']
+            for i, date in enumerate(daily['time']):
+                desc = self._wmo_description(daily['weather_code'][i])
+                result.append(
+                    f'  {date}: {daily["temperature_2m_min"][i]}-{daily["temperature_2m_max"][i]}°C'
+                    f' | {desc} | {daily["precipitation_sum"][i]}mm chuva'
+                )
+            return '\n'.join(result)
+        except Exception as e:
+            return f'ERRO previsao: {str(e)}'
+
+4.5 PersonalCalendarTool (calendario local JSON)
+# tools/personal/calendar_tool.py
+import os
+import json
+from pathlib import Path
+from datetime import datetime, timedelta
+from agno.tools import Toolkit
+
+
+class PersonalCalendarTool(Toolkit):
+    """
+    Calendario pessoal local em JSON.
+    Para integrar com Google Calendar usar o MCP do Google Calendar.
+    """
+
+    def __init__(self):
+        super().__init__(name='personal_calendar')
+        self.vault = Path(os.getenv('VAULT_PATH', './vault'))
+        self.cal_file = self.vault / 'personal/rotina/calendar.json'
+        self._init_cal()
+        self.register(self.get_today)
+        self.register(self.get_week)
+        self.register(self.add_event)
+        self.register(self.get_upcoming_birthdays)
+
+    def _init_cal(self):
+        self.cal_file.parent.mkdir(parents=True, exist_ok=True)
+        if not self.cal_file.exists():
+            self.cal_file.write_text(json.dumps({'events':[],'birthdays':[]}, indent=2))
+
+    def _load(self):
+        return json.loads(self.cal_file.read_text(encoding='utf-8'))
+
+    def _save(self, data):
+        self.cal_file.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+
+    def get_today(self) -> str:
+        """Retorna compromissos de hoje."""
+        today = datetime.now().strftime('%Y-%m-%d')
+        data = self._load()
+        events = [e for e in data['events'] if e.get('date') == today]
+        if not events:
+            return 'Agenda limpa hoje!'
+        events.sort(key=lambda x: x.get('time', '23:59'))
+        result = [f'Compromissos de hoje ({today}):']
+        for e in events:
+            time = e.get('time', 'Sem hora')
+            result.append(f'  {time} -- {e["title"]}')
+            if e.get('notes'):
+                result.append(f'           {e["notes"]}')
+        return '\n'.join(result)
+
+    def get_week(self) -> str:
+        """Retorna compromissos dos proximos 7 dias."""
+        today = datetime.now().date()
+        data = self._load()
+        result = []
+        for i in range(7):
+            d = str(today + timedelta(days=i))
+            events = [e for e in data['events'] if e.get('date') == d]
+            if events:
+                label = 'Hoje' if i == 0 else 'Amanha' if i == 1 else d
+                result.append(f'{label}:')
+                for e in sorted(events, key=lambda x: x.get('time', '23:59')):
+                    result.append(f'  {e.get("time","--")} {e["title"]}')
+        return '\n'.join(result) if result else 'Semana sem compromissos!'
+
+    def add_event(self, title: str, date: str, time: str = '',
+                   notes: str = '', category: str = '') -> str:
+        """
+        Adiciona um evento ao calendario.
+        Args:
+            title: titulo do evento
+            date: data (YYYY-MM-DD)
+            time: hora (HH:MM, opcional)
+            notes: anotacoes adicionais
+            category: trabalho / pessoal / saude / familia / lazer
+        Returns:
+            Confirmacao.
+        """
+        data = self._load()
+        data['events'].append({'title': title, 'date': date, 'time': time,
+                                'notes': notes, 'category': category})
+        self._save(data)
+        return f'Evento adicionado: {title} em {date}{" as " + time if time else ""}'
+
+    def get_upcoming_birthdays(self, days_ahead: int = 30) -> str:
+        """Retorna aniversarios nos proximos N dias."""
+        today = datetime.now().date()
+        data = self._load()
+        upcoming = []
+        for b in data.get('birthdays', []):
+            try:
+                birth = datetime.strptime(b['date'], '%m-%d').replace(year=today.year).date()
+                if birth < today:
+                    birth = birth.replace(year=today.year + 1)
+                days = (birth - today).days
+                if 0 <= days <= days_ahead:
+                    upcoming.append((days, b['name'], birth))
+            except:
+                continue
+        if not upcoming:
+            return f'Nenhum aniversario nos proximos {days_ahead} dias'
+        upcoming.sort()
+        result = [f'Aniversarios proximos:']
+        for days, name, date in upcoming:
+            label = 'Hoje!' if days == 0 else f'em {days} dias ({date.strftime("%d/%m")})'
+            result.append(f'  {name}: {label}')
+        return '\n'.join(result)
+
+
+5. Skills
+
+5.1 daily_briefing.md
+# vault/_config/skills/daily_briefing.md
+skill: daily_briefing
+versao: 1.0
+
+# Briefing Diario Pessoal
+
+## Principio
+Um bom briefing matinal leva menos de 3 minutos de leitura.
+Foco no que IMPORTA para o dia, nao em listar tudo.
+
+## O que incluir (em ordem de prioridade)
+1. Hora, data, dia da semana, clima atual
+2. O compromisso mais importante do dia
+3. A tarefa mais importante do dia (MIT)
+4. Medicamento ou habito critico para hoje
+5. Aniversario ou lembrete de relacionamento urgente
+6. Alerta financeiro se houver pagamento hoje
+7. Uma pergunta de intencao para o dia
+
+## O que NAO incluir
+- Listas longas (max 3 itens por secao)
+- Informacoes que a pessoa ja sabe de cor
+- Noticias ou informacoes que causam ansiedade pela manha
+
+## Tom ideal
+Positivo sem ser artificial. Direto sem ser frio.
+Como um bom assistente pessoal que conhece a pessoa bem.
+
+5.2 personal_finance.md
+# vault/_config/skills/personal_finance.md
+skill: personal_finance
+versao: 1.0
+
+# Financas Pessoais -- Framework
+
+## Metodo 50/30/20 adaptado ao Brasil
+50% Necessidades: moradia, alimentacao, transporte, saude
+30% Desejos: lazer, roupas, restaurantes, streaming
+20% Futuro: reserva emergencia, investimentos, quitacao de dividas
+
+## Categorias de gasto padrao BR
+Moradia: aluguel, condominio, IPTU, energia, agua, internet
+Alimentacao: mercado, feira, delivery, restaurantes
+Transporte: combustivel, estacionamento, Uber/99, onibus, IPVA
+Saude: plano de saude, consultas, remedios, academia
+Educacao: cursos, faculdade, livros, materiais
+Lazer: streaming, entretenimento, viagens, hobbies
+Roupas e Beleza: roupas, sapatos, cosmeticos, barbearia
+Pets: alimentacao, veterinario, pet shop
+Assinaturas: todos os servicos recorrentes
+Outros: o que nao se encaixa em nenhuma categoria
+
+## Regras de saude financeira
+Reserva de emergencia: 6 meses de gastos essenciais
+Nenhum gasto no cartao de credito que nao cabe no orcamento
+Automatizar investimento no inicio do mes (pague-se primeiro)
+Revisar assinaturas todo trimestre
+
+5.3 emotional_awareness.md
+# vault/_config/skills/emotional_awareness.md
+skill: emotional_awareness
+versao: 1.0
+
+# Consciencia Emocional e Bem-Estar Mental
+
+## Principio central
+Emocoes sao informacoes, nao problemas a resolver.
+Validar antes de analisar. Escutar antes de aconselhar.
+
+## Identificar emocoes com precisao (Rueda das emocoes)
+Alegria: feliz, satisfeito, animado, grato, esperancoso
+Tristeza: triste, decepcionado, sozinho, melancólico, desanimado
+Raiva: frustrado, irritado, ressentido, impaciente, indignado
+Medo: ansioso, preocupado, nervoso, inseguro, com pavor
+Surpresa: surpreso, confuso, admirado, chocado
+Nojo: desconfortavel, desagradado, envergonhado
+
+## Identificar necessidade nao atendida
+Tristeza geralmente: necessidade de conexao, reconhecimento ou descanso
+Raiva geralmente: necessidade de respeito, justica ou autonomia
+Ansiedade geralmente: necessidade de seguranca ou controle
+Esgotamento geralmente: necessidade de descanso ou proposito
+
+## Quando encaminhar ao profissional
+Humor baixo por mais de 2 semanas sem melhora
+Pensamentos de se machucar ou machucar outros
+Uso de alcool/substancias para lidar com emocoes
+Insonia cronica ou outros sintomas fisicos persistentes
+A pessoa pedir diretamente por ajuda profissional
+
+5.4 habit_formation.md
+# vault/_config/skills/habit_formation.md
+skill: habit_formation
+versao: 1.0
+
+# Formacao de Habitos -- Atomic Habits (James Clear)
+
+## Os 4 pilares
+1. OBVIO: deixar o gatilho visivel (colocar o livro na cabeceira)
+2. ATRATIVO: associar ao que ja gosta (podcast so durante o treino)
+3. FACIL: reduzir o habito ao minimo (2 minutos rule)
+4. SATISFATORIO: celebrar apos completar (marcar no tracker)
+
+## Implementacao de intencao
+Formula: 'Eu vou [COMPORTAMENTO] as [HORA] em [LOCAL]'
+Ex: 'Eu vou meditar 5 min as 7h na sala antes do celular'
+
+## Habit stacking
+Formula: 'Depois de [HABITO ATUAL], eu vou [NOVO HABITO]'
+Ex: 'Depois de fazer o cafe, eu vou escrever 3 gratidoes'
+
+## Regra dos 2 minutos
+Nunca falhar duas vezes seguidas.
+Um dia ruim nao quebra um habito -- dois dias seguidos sim.
+Versao minima: qualquer coisa melhor que zero.
+
+## Identidade sobre resultados
+Nao: 'Quero ler mais'
+Sim: 'Sou uma pessoa que le todo dia'
+Cada acao e um voto para o tipo de pessoa que voce quer ser.
+
+5.5 travel_planning.md
+# vault/_config/skills/travel_planning.md
+skill: travel_planning
+versao: 1.0
+
+# Planejamento de Viagens
+
+## Checklist universal pre-viagem
+Documentos: passaporte (validade > 6 meses), visto, seguro
+Saude: vacinas, medicamentos cronicos, seguro saude
+Financeiro: cambio, cartao internacional sem IOF, limite
+Tecnologia: adaptador de tomada, chip internacional ou eSIM
+Casa: regar plantas, cachorro/gato, pagar contas que vencem
+
+## Orcamento por tipo de viagem (referencia BR 2026)
+Mochilao nacional: R$150-250/dia (hostel + cozinhar)
+Viagem confortavel nacional: R$300-500/dia
+Internacional economico: $60-100/dia (hostel + comer local)
+Internacional confortavel: $150-250/dia
+
+## Dicas de itinerario bem planejado
+Nao mais que 2-3 atrações principais por dia
+Reservar 1 tardo livre para descanso ou descoberta espontanea
+Horarios: atrações populares de manha ou no final do dia
+Flexibilidade: plano A e plano B para cada dia
+
+## Bagagem essencial para qualquer viagem
+Documentos (fisico + foto no celular + email)
+Medicamentos essenciais + receitas
+Carregador + cabo + power bank
+Roupa para 2x a duracao (pode lavar na metade)
+Dinheiro em especie para emergencias
+
+
+6. Backend -- Router e Scheduler
+6.1 Router FastAPI
+# api/routers/personal.py
+from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
+from api.auth.middleware import get_current_user
+from api.services.personal_service import PersonalService
+import asyncio, json
+
+router = APIRouter(prefix='/personal', tags=['personal'])
+service = PersonalService()
+
+@router.get('/briefing')
+async def get_daily_briefing(user=Depends(get_current_user)):
+    """Retorna o briefing do dia."""
+    return await service.get_briefing(user.id)
+
+@router.post('/expense')
+async def add_expense(payload: dict, user=Depends(get_current_user)):
+    """Registra gasto. Body: {amount, category, description, payment_method}"""
+    return await service.run_agent('expense_tracker', payload, user.id)
+
+@router.get('/expenses/summary')
+async def get_expense_summary(user=Depends(get_current_user)):
+    """Resumo de gastos do mes."""
+    return await service.get_expense_summary(user.id)
+
+@router.post('/mood')
+async def log_mood(payload: dict, user=Depends(get_current_user)):
+    """Registra humor. Body: {text: como estou me sentindo...}"""
+    return await service.run_agent('mood_journal', payload, user.id)
+
+@router.get('/habits')
+async def get_habits(user=Depends(get_current_user)):
+    """Lista habitos do dia com status."""
+    return await service.get_habits(user.id)
+
+@router.post('/habits/{habit_name}/check')
+async def check_habit(habit_name: str, payload: dict = {}, user=Depends(get_current_user)):
+    """Marca habito como completado."""
+    return await service.check_habit(habit_name, payload, user.id)
+
+@router.get('/calendar/today')
+async def get_today(user=Depends(get_current_user)):
+    """Compromissos de hoje."""
+    return await service.get_calendar_today(user.id)
+
+@router.get('/weather')
+async def get_weather(user=Depends(get_current_user)):
+    """Clima da cidade configurada."""
+    return await service.get_weather(user.id)
+
+@router.post('/travel/plan')
+async def plan_travel(payload: dict, user=Depends(get_current_user)):
+    """Planeja viagem. Body: {destination, dates, budget, style}"""
+    task_id = await service.run_agent('travel_planner', payload, user.id)
+    return {'task_id': task_id}
+
+@router.get('/events/live')
+async def live_events(user=Depends(get_current_user)):
+    """SSE: lembrete_medicamento, alerta_financeiro, aniversario_hoje."""
+    async def stream():
+        async for event in service.watch_personal_events(user.id):
+            yield f'data: {json.dumps(event)}\n\n'
+            await asyncio.sleep(0)
+    return StreamingResponse(stream(), media_type='text/event-stream')
+
+6.2 Agendamentos
+# api/personal/scheduler.py
+def register_personal_schedules(scheduler):
+    """Registra agendamentos do modulo de vida pessoal."""
+
+    # Briefing matinal -- todos os dias as 6h30
+    scheduler.schedule_job(
+        job_id='personal_daily_briefing',
+        cron='30 6 * * *',
+        func=lambda: get_agent('daily_briefing').run(
+            'Gerar briefing matinal personalizado para o dia'
+        ),
+        description='DailyBriefing -- briefing pessoal das 6h30'
+    )
+
+    # Lembrete de agua -- a cada 2h durante o dia
+    scheduler.schedule_job(
+        job_id='personal_water_reminder',
+        cron='0 8,10,12,14,16,18,20 * * *',
+        func=lambda: get_agent('water_tracker').run(
+            'Registrar lembrete de hidratacao'
+        ),
+        description='WaterTracker -- lembretes de hidratacao'
+    )
+
+    # Revisao noturna -- segunda a sexta as 21h
+    scheduler.schedule_job(
+        job_id='personal_evening_review',
+        cron='0 21 * * 1-5',
+        func=lambda: get_agent('evening_review').run(
+            'Guiar revisao do dia e preparar o dia seguinte'
+        ),
+        description='EveningReview -- revisao noturna'
+    )
+
+    # Revisao semanal -- domingo as 18h
+    scheduler.schedule_job(
+        job_id='personal_weekly_review',
+        cron='0 18 * * 0',
+        func=lambda: get_agent('weekly_review').run(
+            'Facilitar revisao semanal completa de todas as areas da vida'
+        ),
+        description='WeeklyReview -- revisao semanal de domingo'
+    )
+
+    # LifeWheel -- primeiro dia de cada mes
+    scheduler.schedule_job(
+        job_id='personal_life_wheel',
+        cron='0 9 1 * *',
+        func=lambda: get_agent('life_wheel').run(
+            'Avaliar todas as areas da vida e identificar gaps'
+        ),
+        description='LifeWheel -- avaliacao mensal das areas de vida'
+    )
+
+    # Auditoria de assinaturas -- primeiro de cada trimestre
+    scheduler.schedule_job(
+        job_id='personal_subscription_audit',
+        cron='0 10 1 1,4,7,10 *',
+        func=lambda: get_agent('subscription_audit').run(
+            'Auditar todas as assinaturas ativas e identificar o que cancelar'
+        ),
+        description='SubscriptionAudit -- auditoria trimestral de assinaturas'
+    )
+
+6.3 Variaveis de ambiente
+
+
+7. Setup e Uso
+7.1 Instalacao
+mkdir -p agents/personal tools/personal
+touch agents/personal/__init__.py tools/personal/__init__.py
+mkdir -p vault/personal/{config,saude,mente,financas,casa,relacionamentos,aprendizado,lazer,carreira,documentos,rotina}
+mkdir -p vault/personal/{mente/journal,mente/gratidao,financas,rotina}
+# Instalar Open-Meteo (sem dependencia nova -- usa httpx ja instalado)
+
+7.2 Usar via Chat (exemplos de uso real)
+# Registrar gasto:
+"Gastei R$45 no mercado hoje no pix"
+"Fui ao cinema, paguei R$32 no cartao de credito"
+
+# Briefing:
+"Como e minha agenda hoje?" / "O que tenho para fazer hoje?"
+
+# Humor:
+"Hoje estou me sentindo ansioso com a reuniao de amanha"
+"Dia otimo, consegui terminar tudo que planejei"
+
+# Habitos:
+"Meditei hoje" / "Nao consegui treinar hoje, estava cansado"
+"Quais habitos ainda nao fiz hoje?"
+
+# Viagem:
+"Planeje uma viagem para Florianopolis em julho, orcamento R$2.000 para 5 dias"
+
+# Financas:
+"Como estao meus gastos do mes?" / "Quanto gastei em alimentacao?"
+"Qual o status do meu orcamento?"
+
+# Saude:
+"Que medicamentos devo tomar hoje?"
+"Registrar que tomei todos os remedios"
+
+# Reflexao:
+"Quero fazer minha revisao semanal"
+"Como estao minhas areas de vida? (roda da vida)"
+
+
+8. Integracao com o Google Calendar (MCP)
+O PersonalCalendarTool usa um arquivo JSON local por padrao. Para integrar com o Google Calendar real, usar o MCP do Google Calendar ja configurado na plataforma. Substituir as chamadas ao PersonalCalendarTool pelas chamadas ao MCP.
+# Para usar Google Calendar MCP (ja esta na plataforma):
+# No agent, trocar:
+tools=[PersonalVaultTool(), PersonalCalendarTool()]
+# Por:
+tools=[PersonalVaultTool(), MCPTools(server_url=os.getenv("GCAL_MCP_URL"))]
+
+# As instrucoes do agente permanecem as mesmas.
+# O MCP gerencia a autenticacao OAuth com o Google.
+
+
+
+Agent Workspace Platform  --  Modulo Vida Pessoal  --  Marco 2026
+50 agentes  |  10 dominios  |  5 tools  |  5 skills  |  dados 100% locais

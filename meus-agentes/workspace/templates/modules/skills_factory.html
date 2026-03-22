@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Skills Factory{% endblock %}
+
+{% block content %}
+<div class="flex h-[calc(100vh-4rem)] overflow-hidden">
+
+    <!-- Left: form -->
+    <section class="w-[45%] flex flex-col bg-surface-container-low border-r border-outline-variant/10 overflow-y-auto no-scrollbar p-6">
+        <div class="mb-6">
+            <span class="text-[10px] uppercase tracking-[0.2em] text-tertiary-fixed font-bold">Criar Skill / Tool</span>
+            <h1 class="text-2xl font-headline font-bold tracking-tight text-on-surface mt-1">Skills Factory</h1>
+        </div>
+
+        <!-- Type selector -->
+        <div class="flex gap-2 mb-6">
+            <label class="flex-1 cursor-pointer">
+                <input type="radio" name="skill_type_display" value="skill" class="sr-only peer" checked/>
+                <div class="text-center px-4 py-2.5 rounded-lg border border-outline-variant/20 text-sm font-bold transition-all peer-checked:bg-tertiary-fixed peer-checked:text-on-tertiary-fixed peer-checked:border-tertiary-fixed text-on-surface-variant hover:border-primary/40">
+                    Skill (.md)
+                </div>
+            </label>
+            <label class="flex-1 cursor-pointer">
+                <input type="radio" name="skill_type_display" value="tool" class="sr-only peer"/>
+                <div class="text-center px-4 py-2.5 rounded-lg border border-outline-variant/20 text-sm font-bold transition-all peer-checked:bg-tertiary-fixed peer-checked:text-on-tertiary-fixed peer-checked:border-tertiary-fixed text-on-surface-variant hover:border-primary/40">
+                    Tool (Python)
+                </div>
+            </label>
+        </div>
+
+        <div class="flex-1 flex flex-col gap-4 overflow-y-auto no-scrollbar">
+            <div class="bg-surface-container rounded-lg p-4 border border-outline-variant/10">
+                <label class="block text-[11px] uppercase tracking-wider text-on-surface-variant mb-2 font-semibold">Nome</label>
+                <input id="skill-name" type="text" name="name" placeholder="Ex: Python Best Practices"
+                       hx-trigger="keyup changed delay:500ms"
+                       hx-post="/skills-factory/preview-skill"
+                       hx-include="[name='description'],[name='instructions'],[name='tags'],[name='skill_type'],[name='version']"
+                       hx-vals='js:{"skill_type": document.querySelector("input[name=skill_type_display]:checked").value}'
+                       hx-target="#skill-preview"
+                       class="w-full bg-surface-container-lowest text-on-surface px-4 py-2.5 rounded-md border-none focus:ring-1 focus:ring-primary-dim text-sm"/>
+            </div>
+
+            <div class="bg-surface-container rounded-lg p-4 border border-outline-variant/10">
+                <label class="block text-[11px] uppercase tracking-wider text-on-surface-variant mb-2 font-semibold">Tags (vírgula separada)</label>
+                <input type="text" name="tags" placeholder="python, agno, fastapi"
+                       class="w-full bg-surface-container-lowest text-on-surface px-4 py-2.5 rounded-md border-none focus:ring-1 focus:ring-primary-dim text-sm font-mono"/>
+            </div>
+
+            <div class="bg-surface-container rounded-lg p-4 border border-outline-variant/10">
+                <label class="block text-[11px] uppercase tracking-wider text-on-surface-variant mb-2 font-semibold">Descrição</label>
+                <textarea name="description" rows="3" placeholder="O que esta skill/tool faz?"
+                          class="w-full bg-surface-container-lowest text-on-surface p-3 rounded-md border-none focus:ring-1 focus:ring-primary-dim text-sm leading-relaxed resize-none"></textarea>
+            </div>
+
+            <div class="bg-surface-container rounded-lg p-4 border border-outline-variant/10">
+                <label class="block text-[11px] uppercase tracking-wider text-on-surface-variant mb-2 font-semibold">Instruções / Quando usar</label>
+                <textarea name="instructions" rows="4" placeholder="Descreva comportamento ou quando o LLM deve chamar esta tool..."
+                          hx-trigger="keyup changed delay:500ms"
+                          hx-post="/skills-factory/preview-skill"
+                          hx-include="[name='name'],[name='description'],[name='tags'],[name='skill_type'],[name='version']"
+                          hx-vals='js:{"name": document.getElementById("skill-name").value, "skill_type": document.querySelector("input[name=skill_type_display]:checked").value}'
+                          hx-target="#skill-preview"
+                          class="w-full bg-surface-container-lowest text-on-surface p-3 rounded-md border-none focus:ring-1 focus:ring-primary-dim text-sm leading-relaxed resize-none"></textarea>
+            </div>
+        </div>
+
+        <div class="mt-6 flex gap-3">
+            <button hx-post="/skills-factory/publish-skill"
+                    hx-vals='js:{"name": document.getElementById("skill-name").value, "skill_type": document.querySelector("input[name=skill_type_display]:checked").value}'
+                    hx-target="#toast-container"
+                    hx-swap="beforeend"
+                    class="flex-1 py-3 bg-tertiary-fixed text-on-tertiary-fixed font-bold rounded-lg press-scale hover:opacity-90 bloom-lime-box flex items-center justify-center gap-2">
+                <span class="material-symbols-outlined text-sm">publish</span> Publicar
+            </button>
+        </div>
+    </section>
+
+    <!-- Right: preview -->
+    <section class="flex-1 bg-surface flex flex-col p-6 gap-4 overflow-y-auto no-scrollbar">
+        <div class="bg-surface-container-high rounded-xl overflow-hidden border border-outline-variant/10 shadow-2xl flex-1 flex flex-col">
+            <div class="flex items-center justify-between px-5 py-3 bg-surface-container-highest/50 border-b border-outline-variant/5">
+                <span class="text-[11px] uppercase tracking-widest font-bold text-on-surface-variant">Preview</span>
+                <button onclick="navigator.clipboard.writeText(document.getElementById('skill-preview').innerText)"
+                        class="text-on-surface-variant hover:text-on-surface transition-colors">
+                    <span class="material-symbols-outlined text-sm">content_copy</span>
+                </button>
+            </div>
+            <div id="skill-preview" class="p-6 bg-surface-container-lowest font-mono text-xs leading-relaxed overflow-auto flex-1">
+                <span class="text-on-surface-variant">Preencha o formulário para ver o preview da skill/tool...</span>
+            </div>
+        </div>
+
+        <!-- Library -->
+        <div class="bg-surface-container-low rounded-xl border border-outline-variant/5 p-5">
+            <h3 class="font-headline text-[10px] uppercase tracking-[0.2em] text-secondary mb-3">Biblioteca Agno</h3>
+            <div class="flex flex-wrap gap-2">
+                <span class="px-2 py-1 bg-primary/10 text-primary text-[10px] rounded-full border border-primary/20 font-bold">DuckDuckGoTools</span>
+                <span class="px-2 py-1 bg-primary/10 text-primary text-[10px] rounded-full border border-primary/20 font-bold">FileTools</span>
+                <span class="px-2 py-1 bg-primary/10 text-primary text-[10px] rounded-full border border-primary/20 font-bold">PythonTools</span>
+                <span class="px-2 py-1 bg-primary/10 text-primary text-[10px] rounded-full border border-primary/20 font-bold">WebTools</span>
+                <span class="px-2 py-1 bg-surface-container-highest text-on-surface-variant text-[10px] rounded-full border border-outline-variant/20">+ uv add agno[tools]</span>
+            </div>
+        </div>
+    </section>
+</div>
+{% endblock %}

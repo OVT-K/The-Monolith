@@ -1,0 +1,390 @@
+Agent Workspace Platform
+Documento Técnico e Visual
+Versão 1.0  ·  19 de março de 2026
+Status: arquitetura aprovada — pronta para desenvolvimento
+Escopo: plataforma local, multi-tenant, time de 2–5 pessoas
+Sumário
+1. Visão Geral
+A Agent Workspace Platform é uma plataforma modular de orquestração de agentes de IA para uso interno de um time pequeno. Toda a plataforma roda localmente, com sessões e dados isolados por usuário (multi-tenant por sessão). O Obsidian vault serve como segundo cérebro persistente — agentes consultam e escrevem nele automaticamente.
+1.1 Princípios de design
+Monolito modular
+Um único processo FastAPI com routers por módulo. Fácil manutenção agora, fácil extrair microserviços depois.
+Single source of truth
+Todas as regras, skills e config ficam em vault/_config/. Agentes, Cursor e Claude Code consomem dali.
+Vault como segundo cérebro
+Obsidian indexado via LanceDB. Agentes consultam e escrevem automaticamente.
+Modular por negócio
+Cada aba do menu é um módulo independente com router, serviço e agentes próprios.
+Factory pattern
+Todos os agentes seguem create_{nome}_agent(). Skills e tools criadas via UI, código gerado automaticamente.
+1.2 Arquitetura em camadas
+A plataforma é organizada em 7 camadas verticais, da interface até a persistência:
+Usuários — multi-tenant com sessões isoladas (2–5 pessoas)
+Frontend — HTML + HTMX, menu lateral modularizado, sidebar colapsável
+API Gateway — FastAPI monolito modular, SSE streaming, auth middleware
+Routers — um arquivo .py por módulo em api/routers/
+Serviços — Agent Service (Agno AgentOS), Task Service (async), Module Services
+Agent Factory + Vault — 7 agentes base + Obsidian via MCP + LanceDB
+LLMs + Persistência — Groq primário / Gemini fallback + SQLite + LanceDB + disco local
+2. Stack Técnica
+Camada
+Tecnologia
+Justificativa
+Linguagem
+Python 3.12+
+Principal. TypeScript só se necessário no frontend.
+Agentes
+Agno Framework
+Runtime de agentes. Nunca LangChain ou AutoGen.
+API
+FastAPI + Pydantic v2
+Backend monolito modular com routers por módulo.
+Frontend
+HTML + HTMX
+Sem build step, sem Node. Agentes conseguem gerar e modificar.
+LLM primário
+Groq — llama-3.3-70b
+Baixa latência. Configurado via variável de ambiente.
+LLM fallback
+Gemini — gemini-2.0-flash
+Ativado via fallback= no construtor Agno automaticamente.
+Vector DB
+LanceDB (local)
+Zero infraestrutura. Migrar para PgVector em produção remota.
+PDF parsing
+pdfplumber + pypdf
+pdfplumber principal por melhor extração de tabelas.
+Testes
+pytest + pytest-asyncio
+Cobertura de agentes e routers.
+Deps
+uv + pyproject.toml
+Nunca requirements.txt. Sempre uv add <pacote>.
+Sessões
+SQLite (agno.db)
+Histórico de conversas e sessões de agentes.
+Tarefas
+SQLite (workspace.db)
+Kanban, status de tarefas, workflows.
+Vault
+Obsidian + MCP
+Claude Code acessa via mcp-obsidian. Agentes via LanceDB.
+3. Módulos da Plataforma
+A plataforma tem 11 módulos organizados em 4 grupos no menu lateral. Cada módulo tem seu próprio router, serviço e agentes dedicados.
+Módulo
+Categoria
+Funcionalidades principais
+Status
+Dashboard
+Visão geral
+Métricas globais, lista de agentes, tarefas recentes, workflows
+aprovado
+Chat
+Agentes
+Chat com agente específico, streaming SSE, fonte do vault, delegar tarefa
+aprovado
+Kanban
+Agentes
+Tarefas delegadas em 3 colunas, polling 3s, progresso, salvo no vault
+aprovado
+Workflows
+Agentes
+Pipelines multi-agent salvos, execução em cadeia, contexto passado
+aprovado
+Marketing
+Módulos
+Instagram, TikTok, X — criação e gestão de conteúdo por plataforma
+pendente
+Projetos
+Módulos
+Lista projetos, roadmap RICE, ADRs, timeline Gantt, métricas
+aprovado
+Financeiro
+Módulos
+MRR, métricas de receita, financeiro por projeto
+pendente
+Conhecimento
+Módulos
+Interface do vault Obsidian, busca semântica, notas
+pendente
+WebDesign
+Módulos
+Ferramentas de design e assets visuais
+pendente
+AI Meeting
+Módulos
+Chat entre múltiplos agentes de IA simultaneamente
+pendente
+Brainstorm
+Módulos
+Board colaborativo de ideias com agentes
+pendente
+Agent Factory
+Factories
+Meta-agente criador, code preview ao vivo, playground, versões
+aprovado
+Skills Factory
+Factories
+Skills (MD) e tools (Python), biblioteca, associar a agentes, playground
+aprovado
+Integrations
+Factories
+MCP servers, APIs, webhooks, OAuth, credenciais, monitor de logs
+aprovado
+4. Módulos Aprovados — Detalhamento
+4.1 Dashboard (Agent Workspace)
+Visão central da plataforma. Primeiro módulo visível ao abrir o sistema.
+Funcionalidades
+4 métricas no topo: agentes ativos, tarefas hoje, notas no vault, próximo milestone
+Lista de agentes com status (online/idle) e botão de chat direto
+Tarefas recentes com badge de agente e status colorido
+Workflows salvos com botão de execução rápida
+Navegação direta para Chat, Kanban e Workflows via links
+Decisões de UI
+Layout: sidebar esquerda colapsável (200px → 48px ícones) + área principal
+Sidebar: seções Visão Geral, Agentes, Módulos, Factories com ícones SVG
+Topbar: breadcrumb + título da página + ação contextual (muda por módulo)
+Avatar e usuário no rodapé da sidebar
+Badges de notificação coloridos nos módulos (ex: 3 tarefas pendentes no Kanban)
+4.2 Chat
+Conversa direta com agente específico. Acesso via sidebar em "Agentes".
+Funcionalidades
+Chips de seleção de agente no topo — troca sem recarregar
+Mensagens com bolhas diferenciadas (usuário à direita, agente à esquerda)
+Toda resposta do agente mostra a nota do vault usada como fonte
+Botão "Delegar" manda a mesma mensagem para execução em background
+Histórico de sessões recentes na sidebar
+4.3 Kanban
+Visão de todas as tarefas delegadas a agentes. Atualização automática.
+Funcionalidades
+3 colunas: Pendente, Executando, Concluído
+Cada card mostra: badge do agente, título, tempo, barra de progresso (executando), status de vault
+Polling automático a cada 3s via HTMX
+Tarefas concluídas mostram confirmação de salvamento no vault
+4.4 Workflows
+Pipelines de múltiplos agentes em sequência. O output de um vira input do próximo.
+Funcionalidades
+Lista de workflows salvos com steps visuais em chips
+Botão de execução imediata com status de última execução
+Criação de novo workflow via interface drag-and-drop de agentes
+Execução async com status acompanhado no Kanban
+4.5 Agent Factory
+Meta-agente que cria outros agentes via conversa natural, com code preview em tempo real.
+Layout — 4 quadrantes
+Esquerda inteira: Agent Builder — chat com meta-agente criador de agentes
+Direita cima: Code preview — Python gerado ao vivo seguindo factory pattern
+Direita baixo: Playground — testa o agente antes de publicar
+Rodapé do playground: métricas de chamadas, latência, erros
+Funcionalidades
+Chips de sugestão no chat para acelerar início (Digest diário, Code Review, Marketing...)
+Código gerado segue exatamente create_{nome}_agent() com Groq + fallback Gemini
+Botão "Publicar agente" cria nova versão (v1 → v2) e disponibiliza na plataforma
+Histórico de agentes criados com versões anteriores acessíveis
+4.6 Skills Factory
+Cria e gerencia skills (instruções .md) e tools (funções Python) reutilizáveis por agentes.
+Distinção fundamental
+Skill
+Bloco de instruções em Markdown. O agente lê para saber como se comportar. Salvo em vault/_config/skills/.
+Tool
+Função Python com docstring. O LLM chama para executar uma ação. Salvo em tools/.py.
+Library
+Pacote Agno oficial instalado via uv. Ex: DuckDuckGoTools, FileTools.
+Funcionalidades
+Sidebar com lista de skills/tools próprias + aba de biblioteca oficial
+Editor: formulário à esquerda + code preview ao vivo à direita
+Preview muda de formato automaticamente: skill → .md com frontmatter, tool → classe Python
+Associar skill/tool a agentes específicos via checkboxes coloridos
+Playground com seleção de agente de teste + execution log detalhado
+Versioning: publicar gera nova versão (v1 → v2 → v3)
+4.7 Projetos & Roadmap
+Gestão de projetos com visão global de roadmap e drill-down por projeto.
+Abas
+Dashboard: métricas globais + cards de projetos com progresso + roadmap resumido
+Roadmap: 3 horizontes (Agora 2 semanas / Em seguida 1 mês / Depois backlog) com score RICE
+Timeline: Gantt simplificado por mês com projetos e sub-features
+ADRs: Architecture Decision Records com projeto, data e resumo
+Integração com Agno
+Botão "✦ Priorizar com IA" chama Roadmap Agent para recalcular RICE de todos os itens
+ADRs são salvas automaticamente no vault em /decisoes/
+4.8 Integrations Factory
+Gerencia todas as integrações externas da plataforma — MCP servers, APIs, webhooks e OAuth.
+Abas
+Catálogo: grid com todas as integrações, filtros por tipo, status visual (conectado/desconectado/erro)
+Configurar: formulário por tipo (MCP/API/Webhook/OAuth) + preview de código Python gerado
+Monitor: logs em tempo real por integração com métricas de chamadas, latência e erros
+Credenciais: vault seguro de API keys e tokens, sempre mascarados, salvos em .env
+Integrações disponíveis
+MCP servers: Notion, Slack, GitHub, Linear, Gmail
+APIs: DuckDuckGo (key-less), OpenAI, REST/GraphQL customizadas
+Webhooks: entrada (dispara agentes por evento) e saída (notifica sistemas externos)
+OAuth: Google, GitHub, Notion, Linear
+5. Agentes Base
+7 agentes gerados via script setup_agno_project.py, todos seguindo o factory pattern.
+QA Agent
+Responde perguntas usando EXCLUSIVAMENTE o vault como fonte. Cita a nota usada.
+Research Agent
+Pesquisa na web (DuckDuckGo) + salva nota estruturada em /pesquisas/.
+Doc Agent
+Documenta sessões de dev. Cria logs em /projetos/{nome}/logs/ após cada sessão.
+Task Agent
+Captura bugs, tarefas e ideias em linguagem natural. Classifica e salva no vault.
+Idea Validator
+Avalia ideias com score RICE (1-5 por critério). Recomenda PURSUAR/PAUSAR/DESCARTAR.
+Roadmap Agent
+Lê vault (ideias, bugs, inbox) e gera roadmap priorizado em 3 horizontes.
+Learning Agent
+Transforma conteúdo consumido (artigos, vídeos, anotações) em notas de aprendizado.
+5.1 Padrão de criação
+Todo agente segue o mesmo contrato para ser registrado no agent_factory.py:
+def create_{nome}_agent() -> Agent:
+    return Agent(name=..., model=Groq(..., fallback=Gemini(...)), ...)
+5.2 Regra crítica de docstrings
+Em Agno, a docstring de uma tool é o que o LLM lê para decidir se chama ou não. Docstrings vagas fazem o agente ignorar a tool. Sempre escreva como instrução clara de quando usar.
+6. Estrutura de Pastas
+6.1 Projeto Python (meus-agentes/)
+agents/
+7 arquivos .py — um por agente, seguindo factory pattern
+api/routers/
+11 arquivos .py — um por módulo da plataforma
+api/services/
+Agent Service, Task Service, Module Services
+config/settings.py
+Carrega .env, VAULT_PATH, DB_FILE, LANCEDB_URI
+agent_factory.py
+Registro central: get_agent(nome), all_agents()
+agent_os.py
+Entry point: fastapi dev agent_os.py
+scripts/
+index_vault.py (reindexar) + run_agent.py (testar no terminal)
+workspace/
+Frontend HTML + módulos parciais HTMX
+tests/
+pytest — sanidade dos agentes e routers
+pyproject.toml
+Dependências via uv. Nunca requirements.txt.
+.env
+GROQ_API_KEY, GOOGLE_API_KEY, VAULT_PATH — nunca no código
+6.2 Vault Obsidian (vault/_config/)
+STACK.md
+Tecnologias permitidas e proibidas
+CODE_STANDARDS.md
+Estrutura de projeto, convenções Python e Agno
+AGENT_BEHAVIOR.md
+Tom, autonomia, quando perguntar
+VAULT_STRUCTURE.md
+Mapa do vault com regras de frontmatter e tags
+WORKFLOW.md
+Fluxo completo de ideia até código
+skills/agno.md
+Padrões Agno com exemplos de código
+skills/python.md
+Type hints, Pydantic, logging padrão
+skills/fastapi.md
+Estrutura de endpoint, lifespan, anti-patterns
+skills/obsidian.md
+Links internos, frontmatter, regras para agentes
+7. Decisões Técnicas (ADRs)
+Decisão
+Projeto
+Alternativa descartada
+Data
+Monolito modular ao invés de microserviços
+platform
+Microserviços — overhead desnecessário para dev solo
+2026-03-19
+HTMX ao invés de React para frontend
+platform
+React — sem build step necessário agora
+2026-03-19
+SQLite agora, Postgres depois
+platform
+Postgres — sem servidor local necessário
+2026-03-19
+LanceDB local ao invés de PgVector
+platform
+PgVector — zero infraestrutura para início
+2026-03-19
+Groq primário + Gemini fallback
+platform
+OpenAI — Groq tem menor latência
+2026-03-19
+Agno ao invés de LangChain
+agents
+LangChain — complexidade desnecessária
+2026-03-19
+Vault como single source of truth
+agents
+Config em código — vault é editável via Obsidian
+2026-03-19
+pdfplumber como parser de PDF
+bank-parser
+pypdf — melhor extração de tabelas
+2026-03-10
+8. Plano de Construção
+Ordem de desenvolvimento baseada em dependências técnicas e valor imediato.
+Fase
+Módulos
+Entregável
+Estimativa
+0
+Fundação
+setup_vault_config.py + setup_agno_project.py executados, vault configurado, agentes base rodando
+✓ feito
+1
+Agent Workspace (Chat, Kanban, Workflows) + Dashboard
+Plataforma funcional com todos os agentes acessíveis via UI
+2–3 semanas
+2
+Agent Factory + Skills Factory
+Criação de novos agentes e skills via interface
+1–2 semanas
+3
+Integrations Factory + Projetos/Roadmap
+Integrações externas + gestão de projetos com RICE
+1–2 semanas
+4
+Base de Conhecimento + Financeiro/MRR
+Interface do vault + métricas de receita
+1 semana
+5
+Marketing + WebDesign + AI Meeting + Brainstorm
+Módulos de conteúdo e colaboração
+2–3 semanas
+6
+Refinamento + testes + deploy local definitivo
+Plataforma estável para uso diário do time
+1 semana
+9. Convenções de Desenvolvimento
+9.1 Nomenclatura
+Arquivos
+snake_case — ex: qa_agent.py, task_service.py
+Classes
+PascalCase — ex: QAAgent, TaskService
+Funções
+snake_case — ex: create_qa_agent(), get_agent()
+Constantes
+UPPER_SNAKE_CASE — ex: VAULT_PATH, DB_FILE
+Agentes
+{Dominio}Agent — ex: ResearchAgent, DocAgent
+Git commits
+Português, imperativo — ex: "Adiciona parser do Bradesco"
+Arquivos vault
+kebab-case — ex: bank-parser-arquitetura.md
+Branches
+feat/{descricao} — ex: feat/agent-factory-ui
+9.2 Regras de ouro
+Nunca lógica de negócio nas instructions de agentes — só comportamento
+Nunca hardcodar model sem fallback definido
+Nunca tools sem docstring — o LLM usa a docstring para decidir se chama
+Nunca commitar .env — sempre .env.example atualizado
+Nunca criar arquivo fora da estrutura definida em VAULT_STRUCTURE.md
+Sempre uv add <pacote> — nunca pip install direto
+Sempre type hints em todas as funções Python
+Sempre perguntar quando ambíguo — nunca assumir projeto ou contexto
+9.3 Fluxo de trabalho diário
+Antes de codar: QA Agent — buscar contexto do projeto no vault
+Durante: Task Agent — capturar bugs e decisões sem interromper fluxo
+Ao terminar: Doc Agent — documentar a sessão automaticamente
+Semanalmente: Roadmap Agent — repriorizar backlog com RICE
+Agent Workspace Platform  ·  Documento Técnico v1.0  ·  Março 2026
+Gerado automaticamente a partir das sessões de design aprovadas

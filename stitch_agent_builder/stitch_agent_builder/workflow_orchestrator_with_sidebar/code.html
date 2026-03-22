@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="pt-br"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Monolith | Workflow Orchestrator</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&amp;family=Inter:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "inverse-primary": "#0059cb",
+              "secondary": "#9f9d9d",
+              "error": "#ee7d77",
+              "surface": "#0e0e0e",
+              "secondary-container": "#3c3b3b",
+              "on-tertiary-container": "#485e00",
+              "background": "#0e0e0e",
+              "tertiary-container": "#c5fe00",
+              "tertiary-dim": "#b9ef00",
+              "on-surface-variant": "#acabaa",
+              "inverse-surface": "#fcf9f8",
+              "on-error-container": "#ff9993",
+              "outline": "#767575",
+              "surface-tint": "#b0c6ff",
+              "error-dim": "#bb5551",
+              "surface-container": "#191a1a",
+              "on-error": "#490106",
+              "surface-dim": "#0e0e0e",
+              "primary-fixed-dim": "#c5d4ff",
+              "primary-container": "#00429b",
+              "secondary-dim": "#9f9d9d",
+              "on-secondary-fixed-variant": "#5c5b5b",
+              "on-tertiary-fixed-variant": "#506900",
+              "surface-container-lowest": "#000000",
+              "on-tertiary": "#4f6700",
+              "secondary-fixed-dim": "#d6d4d3",
+              "tertiary-fixed-dim": "#b9ef00",
+              "on-secondary": "#202020",
+              "secondary-fixed": "#e5e2e1",
+              "surface-container-high": "#1f2020",
+              "primary-dim": "#9bb8ff",
+              "surface-container-low": "#131313",
+              "tertiary-fixed": "#c5fe00",
+              "on-primary-fixed": "#003b8c",
+              "surface-variant": "#252626",
+              "on-secondary-container": "#c1bfbe",
+              "tertiary": "#f3ffcd",
+              "primary": "#b0c6ff",
+              "inverse-on-surface": "#565555",
+              "surface-bright": "#2c2c2c",
+              "on-tertiary-fixed": "#384b00",
+              "surface-container-highest": "#252626",
+              "on-surface": "#e7e5e4",
+              "outline-variant": "#484848",
+              "on-background": "#e7e5e4",
+              "primary-fixed": "#d9e2ff",
+              "error-container": "#7f2927",
+              "on-primary": "#003c8e",
+              "on-primary-container": "#bfd0ff",
+              "on-secondary-fixed": "#403f3f",
+              "on-primary-fixed-variant": "#0055c4"
+            },
+            fontFamily: {
+              "headline": ["Space Grotesk"],
+              "body": ["Inter"],
+              "label": ["Inter"]
+            },
+            borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+          },
+        },
+      }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .bloom-lime {
+            box-shadow: 0 0 15px -3px rgba(197, 254, 0, 0.4);
+        }
+        .glass-panel {
+            background: rgba(37, 38, 38, 0.6);
+            backdrop-filter: blur(20px);
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="bg-background text-on-background font-body selection:bg-tertiary-container selection:text-on-tertiary-container h-screen flex overflow-hidden">
+<!-- Side Navigation Bar (from SCREEN_6) -->
+<aside class="w-64 flex-shrink-0 bg-[#131313] border-r border-outline-variant/10 flex flex-col z-40">
+<div class="p-6">
+<div class="flex items-center gap-3 mb-8">
+<div class="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+<span class="text-primary font-black text-xl font-headline">M</span>
+</div>
+<div>
+<h2 class="text-lg font-black text-[#e7e5e4] font-headline tracking-tighter uppercase">Monolith</h2>
+<p class="text-[10px] text-on-surface-variant font-mono uppercase tracking-widest">v1.0.42-stable</p>
+</div>
+</div>
+<button class="w-full py-3 mb-8 bg-tertiary-fixed text-on-tertiary-fixed font-bold rounded-lg flex items-center justify-center gap-2 hover:opacity-90 transition-all scale-98 active:opacity-80">
+<span class="material-symbols-outlined text-sm">add</span>
+            New Session
+        </button>
+<nav class="space-y-1 font-['Inter'] text-sm font-medium tracking-wide">
+<a class="text-[#e7e5e4]/50 flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-[#191a1a] hover:text-[#e7e5e4] transition-all" href="#">
+<span class="material-symbols-outlined">grid_view</span>
+                Visão Geral
+            </a>
+<a class="text-[#e7e5e4]/50 flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-[#191a1a] hover:text-[#e7e5e4] transition-all" href="#">
+<span class="material-symbols-outlined">dashboard</span>
+                Dashboard
+            </a>
+<a class="text-[#e7e5e4]/50 flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-[#191a1a] hover:text-[#e7e5e4] transition-all" href="#">
+<span class="material-symbols-outlined">smart_toy</span>
+                Agentes
+            </a>
+<a class="bg-[#1f2020] text-[#c5fe00] border-r-2 border-[#c5fe00] flex items-center gap-3 px-4 py-3 rounded-r-none" href="#">
+<span class="material-symbols-outlined">account_tree</span>
+                Workflows
+            </a>
+<a class="text-[#e7e5e4]/50 flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-[#191a1a] hover:text-[#e7e5e4] transition-all" href="#">
+<span class="material-symbols-outlined">folder_open</span>
+                Projetos
+            </a>
+</nav>
+</div>
+<div class="mt-auto p-6 space-y-1 font-['Inter'] text-sm font-medium tracking-wide border-t border-outline-variant/10">
+<a class="text-[#e7e5e4]/50 flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-[#191a1a] hover:text-[#e7e5e4] transition-all" href="#">
+<span class="material-symbols-outlined">description</span>
+            Docs
+        </a>
+<a class="text-[#e7e5e4]/50 flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-[#191a1a] hover:text-[#e7e5e4] transition-all" href="#">
+<span class="material-symbols-outlined">help_outline</span>
+            Support
+        </a>
+</div>
+</aside>
+<!-- Main Content Area -->
+<div class="flex-1 flex flex-col overflow-hidden">
+<!-- Top Navigation Bar -->
+<header class="flex justify-between items-center w-full px-8 h-16 z-50 bg-[#0e0e0e] font-['Space_Grotesk'] tracking-tight flex-shrink-0 border-b border-outline-variant/5">
+<div class="flex items-center gap-8">
+<h2 class="text-xl font-bold tracking-tighter text-[#e7e5e4]">WORKFLOW ORCHESTRATOR</h2>
+<nav class="hidden md:flex gap-6 items-center">
+<a class="text-[#e7e5e4]/60 text-sm hover:text-[#c5fe00] transition-colors duration-200" href="#">Visão Geral</a>
+<a class="text-[#c5fe00] border-b-2 border-[#c5fe00] pb-1 text-sm font-medium" href="#">Workflows</a>
+<a class="text-[#e7e5e4]/60 text-sm hover:text-[#c5fe00] transition-colors duration-200" href="#">Agentes</a>
+</nav>
+</div>
+<div class="flex items-center gap-4">
+<div class="relative group">
+<span class="material-symbols-outlined text-[#e7e5e4]/60 cursor-pointer hover:text-primary transition-colors">search</span>
+</div>
+<span class="material-symbols-outlined text-[#e7e5e4]/60 cursor-pointer hover:text-primary transition-colors">notifications</span>
+<span class="material-symbols-outlined text-[#e7e5e4]/60 cursor-pointer hover:text-primary transition-colors">settings</span>
+<div class="w-8 h-8 rounded-full bg-surface-container-highest border border-outline-variant/30 flex items-center justify-center overflow-hidden">
+<img alt="User profile avatar" class="w-full h-full object-cover" data-alt="Stylized user avatar profile icon" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAvkcTnaadm6ZHIvioSbcT-G4S-yN0u4CQ734VaBShGu0Gj7Vz7G_1AX9u-0prQ19tKB-hP4zfC9Qp-DyWqgU6U9yZCBXO1JPeHqo1na9eTSTxtd4amFfnpjJMBEnzQy1hxTv-5AwxwS96M5QaQgSUcYJOhaJkuxpJIs7FMa-FTBwMwR9Frf37XYUr-Bpbn3Kt18_MRcZuGBjUrMmljjxvlY6IzWsa6VoJiogrr1MlJwFxKOh4a0kCdfB83izd49jxgnNBe6pi5O54"/>
+</div>
+</div>
+</header>
+<!-- Builder Workspace -->
+<div class="flex-1 flex overflow-hidden">
+<!-- Left Side Panel: Tools -->
+<aside class="w-72 bg-surface-container-low p-6 flex flex-col gap-6 overflow-y-auto no-scrollbar border-r border-outline-variant/5">
+<section>
+<h3 class="font-headline text-[10px] uppercase tracking-[0.2em] text-secondary mb-4">Available Agents</h3>
+<div class="space-y-3">
+<div class="p-3 rounded-lg bg-surface-container-high border border-outline-variant/10 hover:border-primary/40 cursor-grab active:cursor-grabbing transition-all flex items-center gap-3">
+<div class="p-2 bg-primary/10 rounded">
+<span class="material-symbols-outlined text-primary text-lg">search_insights</span>
+</div>
+<div>
+<p class="text-xs font-semibold text-on-surface">Data Scraper</p>
+<p class="text-[10px] text-secondary">Web-scale extraction</p>
+</div>
+</div>
+<div class="p-3 rounded-lg bg-surface-container-high border border-outline-variant/10 hover:border-primary/40 cursor-grab active:cursor-grabbing transition-all flex items-center gap-3">
+<div class="p-2 bg-primary/10 rounded">
+<span class="material-symbols-outlined text-primary text-lg">edit_note</span>
+</div>
+<div>
+<p class="text-xs font-semibold text-on-surface">Content Synthesizer</p>
+<p class="text-[10px] text-secondary">Advanced NLP Rewriting</p>
+</div>
+</div>
+<div class="p-3 rounded-lg bg-surface-container-high border border-outline-variant/10 hover:border-primary/40 cursor-grab active:cursor-grabbing transition-all flex items-center gap-3">
+<div class="p-2 bg-primary/10 rounded">
+<span class="material-symbols-outlined text-primary text-lg">terminal</span>
+</div>
+<div>
+<p class="text-xs font-semibold text-on-surface">Code Executor</p>
+<p class="text-[10px] text-secondary">Sandbox Python/JS</p>
+</div>
+</div>
+</div>
+</section>
+<section>
+<h3 class="font-headline text-[10px] uppercase tracking-[0.2em] text-secondary mb-4">Templates</h3>
+<div class="space-y-2">
+<div class="text-[11px] font-medium p-2 text-on-surface/70 hover:text-tertiary-fixed transition-colors cursor-pointer flex justify-between items-center border-b border-outline-variant/5">
+                            Market Analysis v2 <span class="material-symbols-outlined text-[14px]">chevron_right</span>
+</div>
+<div class="text-[11px] font-medium p-2 text-on-surface/70 hover:text-tertiary-fixed transition-colors cursor-pointer flex justify-between items-center border-b border-outline-variant/5">
+                            Lead Gen Engine <span class="material-symbols-outlined text-[14px]">chevron_right</span>
+</div>
+<div class="text-[11px] font-medium p-2 text-on-surface/70 hover:text-tertiary-fixed transition-colors cursor-pointer flex justify-between items-center border-b border-outline-variant/5">
+                            Code Audit Pipeline <span class="material-symbols-outlined text-[14px]">chevron_right</span>
+</div>
+</div>
+</section>
+</aside>
+<!-- Center View: Visual Builder -->
+<div class="flex-1 relative bg-surface p-12 overflow-auto pattern-grid no-scrollbar">
+<!-- Abstract Background Grid (Visual only) -->
+<div class="absolute inset-0 opacity-[0.03] pointer-events-none" style="background-image: radial-gradient(circle, #e7e5e4 1px, transparent 1px); background-size: 32px 32px;"></div>
+<div class="relative z-10 max-w-5xl mx-auto flex items-center justify-between min-h-[400px]">
+<!-- Node 1: Research -->
+<div class="flex flex-col items-center gap-4">
+<div class="w-64 glass-panel border border-outline-variant/30 rounded-xl p-6 relative group">
+<div class="absolute -top-3 left-4 px-2 py-1 bg-surface-container-highest rounded-full border border-outline-variant/20 flex items-center gap-2">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span class="text-[10px] uppercase font-bold tracking-wider text-secondary">Inactive</span>
+</div>
+<div class="flex items-center gap-4 mb-6">
+<div class="w-12 h-12 rounded-lg bg-surface-container-highest flex items-center justify-center border border-outline-variant/10">
+<span class="material-symbols-outlined text-primary text-3xl">travel_explore</span>
+</div>
+<div>
+<h4 class="font-headline font-bold text-on-surface leading-tight">Research Agent</h4>
+<p class="text-[10px] text-secondary font-mono">ID: AG-00912</p>
+</div>
+</div>
+<div class="space-y-4">
+<div class="bg-surface-container-lowest p-3 rounded-lg border border-outline-variant/10">
+<code class="text-[10px] text-primary block leading-relaxed opacity-80">
+                                        GET /v1/search?q="market_trends"<br/>
+                                        LIMIT: 50 | SORT: relevance
+                                    </code>
+</div>
+<div class="h-1 w-full bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-secondary w-full opacity-30"></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Connection 1 -->
+<div class="flex-1 flex flex-col items-center gap-2 px-4 relative">
+<div class="h-1 w-full bg-surface-container-highest rounded-full overflow-hidden relative">
+<div class="absolute inset-0 bg-tertiary-fixed w-full transform translate-x-[-20%] bloom-lime"></div>
+</div>
+<span class="text-[9px] uppercase font-bold tracking-[0.3em] text-tertiary-fixed animate-pulse">Transmitting Data</span>
+</div>
+<!-- Node 2: Validator (ACTIVE) -->
+<div class="flex flex-col items-center gap-4">
+<div class="w-72 bg-surface-container-high border-2 border-tertiary-fixed rounded-xl p-6 relative shadow-[0_0_40px_-10px_rgba(197,254,0,0.15)]">
+<div class="absolute -top-3 left-4 px-2 py-1 bg-tertiary-fixed rounded-full flex items-center gap-2">
+<span class="w-1.5 h-1.5 rounded-full bg-on-tertiary-fixed"></span>
+<span class="text-[10px] uppercase font-bold tracking-wider text-on-tertiary-fixed">Active Processing</span>
+</div>
+<div class="flex items-center gap-4 mb-6">
+<div class="w-12 h-12 rounded-lg bg-tertiary-fixed/10 flex items-center justify-center">
+<span class="material-symbols-outlined text-tertiary-fixed text-3xl" style="font-variation-settings: 'FILL' 1;">verified_user</span>
+</div>
+<div>
+<h4 class="font-headline font-bold text-on-surface leading-tight">Validator Agent</h4>
+<p class="text-[10px] text-secondary font-mono">ID: AG-55231</p>
+</div>
+</div>
+<div class="space-y-4">
+<div class="bg-surface-container-lowest p-3 rounded-lg border border-tertiary-fixed/20">
+<div class="flex justify-between items-center mb-2">
+<span class="text-[10px] text-tertiary-fixed font-bold uppercase tracking-widest">Logic Flow</span>
+<span class="text-[9px] text-secondary font-mono">Step 4/12</span>
+</div>
+<code class="text-[10px] text-tertiary block leading-relaxed">
+                                        CHECKING bias_score &lt; 0.2...<br/>
+                                        VERIFIED source_reliability: High
+                                    </code>
+</div>
+<div class="h-1 w-full bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-tertiary-fixed w-[68%] bloom-lime"></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Connection 2 -->
+<div class="flex-1 flex flex-col items-center gap-2 px-4">
+<div class="h-1 w-full bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-tertiary-fixed/20 w-full"></div>
+</div>
+<span class="text-[9px] uppercase font-bold tracking-[0.3em] text-secondary opacity-40">Awaiting Input</span>
+</div>
+<!-- Node 3: Roadmap -->
+<div class="flex flex-col items-center gap-4">
+<div class="w-64 glass-panel border border-outline-variant/30 rounded-xl p-6 opacity-40">
+<div class="flex items-center gap-4 mb-6">
+<div class="w-12 h-12 rounded-lg bg-surface-container-highest flex items-center justify-center border border-outline-variant/10">
+<span class="material-symbols-outlined text-primary text-3xl">map</span>
+</div>
+<div>
+<h4 class="font-headline font-bold text-on-surface leading-tight">Roadmap Agent</h4>
+<p class="text-[10px] text-secondary font-mono">ID: AG-11022</p>
+</div>
+</div>
+<div class="h-1 w-full bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-outline-variant w-0"></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Right Panel: Contextual Details -->
+<aside class="w-80 bg-surface-container-low border-l border-outline-variant/10 p-6 flex flex-col gap-8 overflow-y-auto no-scrollbar">
+<div>
+<h3 class="font-headline text-[10px] uppercase tracking-[0.2em] text-secondary mb-4">Pipeline Stats</h3>
+<div class="grid grid-cols-2 gap-4">
+<div class="bg-surface-container-high p-4 rounded-lg">
+<p class="text-[9px] uppercase text-secondary font-bold mb-1">Tokens</p>
+<p class="text-xl font-headline font-bold text-on-surface">1.2M</p>
+</div>
+<div class="bg-surface-container-high p-4 rounded-lg">
+<p class="text-[9px] uppercase text-secondary font-bold mb-1">Latency</p>
+<p class="text-xl font-headline font-bold text-tertiary-fixed">42ms</p>
+</div>
+</div>
+</div>
+<div>
+<h3 class="font-headline text-[10px] uppercase tracking-[0.2em] text-secondary mb-4">Live Logs</h3>
+<div class="bg-surface-container-lowest rounded-lg p-4 font-mono text-[10px] h-[300px] overflow-y-auto border border-outline-variant/10 space-y-2 no-scrollbar">
+<div class="flex gap-2">
+<span class="text-tertiary-fixed opacity-60">[14:22:01]</span>
+<span class="text-on-surface/80">Agent.Validator initiated handshake...</span>
+</div>
+<div class="flex gap-2">
+<span class="text-tertiary-fixed opacity-60">[14:22:04]</span>
+<span class="text-on-surface/80">Parsing data stream (204.8kb/s)</span>
+</div>
+<div class="flex gap-2">
+<span class="text-tertiary-fixed opacity-60">[14:22:05]</span>
+<span class="text-on-surface/80">Applying logic filter: "market_strict"</span>
+</div>
+<div class="flex gap-2">
+<span class="text-tertiary-fixed opacity-60">[14:22:08]</span>
+<span class="text-tertiary-fixed font-bold">SUCCESS: Validation batch #102 verified</span>
+</div>
+<div class="flex gap-2">
+<span class="text-tertiary-fixed opacity-60">[14:22:09]</span>
+<span class="text-on-surface/80">Pipelining output to Node_03...</span>
+</div>
+<div class="animate-pulse bg-tertiary-fixed/20 h-3 w-3/4 rounded mt-2"></div>
+</div>
+</div>
+<div class="mt-auto pt-4">
+<button class="w-full py-4 bg-tertiary-fixed text-on-tertiary-fixed font-headline font-black text-xs uppercase tracking-[0.2em] rounded-lg shadow-lg shadow-tertiary-fixed/20 hover:scale-[1.02] transition-transform active:opacity-90">
+                        Deploy Pipeline
+                    </button>
+</div>
+</aside>
+</div>
+</div>
+</body></html>

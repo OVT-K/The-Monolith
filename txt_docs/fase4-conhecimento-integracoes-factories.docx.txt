@@ -1,0 +1,160 @@
+Agent Workspace Platform
+Fase 4 — Conhecimento + Integracoes + Factories
+Documento Tecnico + Prompts Cursor Agent Mode
+Duracao: ~2 semanas
+Pre-requisito: Fase 3 completa + watcher vault (Fase 1)
+Entregaveis: Base de Conhecimento, Integrations Factory, Agent Factory, Skills Factory
+Sumario
+Parte 1 — Documento Tecnico
+1. Base de Conhecimento
+GET /knowledge/search
+Busca semantica com score de relevancia e trecho
+GET /knowledge/note/{path}
+Conteudo .md + frontmatter + conexoes detectadas
+PUT /knowledge/note/{path}
+Salva conteudo editado no arquivo do vault
+GET /knowledge/graph
+Nos e arestas para o grafo de conexoes
+GET /knowledge/timeline
+Notas por data com quem criou (agente/usuario)
+Parser de links [[nome-da-nota]] em todos os .md para o grafo
+D3.js force simulation para renderizar o grafo
+Auto-save: PUT /knowledge/note apos 1s de inatividade no textarea
+Conexoes detectadas pelo VaultIndexer no rodape de cada nota
+2. Integrations Factory
+GET /integrations/map
+Mapa: quais agentes usam quais integracoes
+GET /integrations/logs
+Logs filtráveis por integracao, status, data, agente
+POST /integrations/{id}/test
+Testa conexao com payload customizavel
+GET /events/integrations (SSE)
+integration.error, alert.triggered, quota.warning
+MCPToolsWithLog: wrapper que intercepta chamadas e registra em integration_logs
+AlertEngine: checa logs a cada 60s e dispara regras configuradas
+3. Agent Factory
+POST /factory/agents/build (SSE)
+Chat com AgentBuilderAgent + codigo Python gerado em tempo real
+POST /factory/agents/{id}/publish
+Incrementa versao, registra no factory, disponibiliza
+GET /factory/agents/{id}/test (SSE)
+Playground: executa agente criado com mensagem de teste
+AgentBuilderAgent tem tools: generate_agent_code e save_agent_to_project
+Codigo gerado segue exatamente o factory pattern do CODE_STANDARDS.md
+4. Skills Factory
+POST /factory/skills
+Skill: .md em vault/_config/skills/ | Tool: .py em tools/
+POST /factory/skills/{id}/associate
+Injeta skill nas instructions ou tool no tools=[] do agente
+GET /factory/skills/library
+Tools oficiais Agno disponiveis para instalar
+Agente recarregado automaticamente apos associar skill ou tool. Sem reiniciar o servidor.
+Parte 2 — Prompts Cursor Agent Mode
+Fase 3 deve estar completa. Execute os prompts nesta ordem.
+Prompt 1 — Base de Conhecimento
+  Prompt 1 — Base de Conhecimento
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer acao.
+TAREFA: Modulo Base de Conhecimento.
+1. Crie api/routers/knowledge.py e api/services/knowledge_service.py:
+   search(q, types, limit) — LanceDB semantico
+   get_note(path) — frontmatter + content + connections
+   save_note(path, content) — escreve no arquivo .md
+   get_graph(focus, depth) — percorre .md, extrai [[links]], retorna {nodes, edges}
+   get_timeline(limit) — notas por data com ator (agente/usuario)
+2. Crie workspace/modules/knowledge.html com 5 abas:
+   Visao geral, Busca, Editor, Grafo, Timeline
+   Grafo com D3.js:
+   cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js
+   Nos draggaveis. Click no no abre nota no editor.
+   Auto-save no editor:
+   let t; textarea.oninput = () => {
+     clearTimeout(t)
+     t = setTimeout(() => htmx.ajax("PUT", "/knowledge/note/"+path,
+       {values:{content:textarea.value}}), 1000)
+   }
+3. Testes: busca retorna resultados. save_note escreve no disco. Grafo tem nodes.
+ 
+Prompt 2 — Integrations Factory
+  Prompt 2 — Integrations Factory
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer acao.
+TAREFA: Integrations Factory.
+1. Migrations para integration_logs e integration_alerts.
+2. Crie api/integrations/mcp_wrapper.py com MCPToolsWithLog:
+   Intercepta chamada MCP, registra: agent, action, latency_ms, status_code, error.
+3. Crie api/integrations/alert_engine.py:
+   Checa integration_logs a cada 60s.
+   Para consecutive_errors: conta erros seguidos.
+   Para high_latency: media dos ultimos 5min.
+   Ao disparar: notificacao + nota em vault/integrations/incidents/.
+4. Crie api/routers/integrations.py com todos os endpoints.
+5. Crie workspace/modules/integrations.html com 5 abas:
+   Mapa, Logs (tabela filtravel), Alertas (toggles), Webhook editor, Rate limits
+6. Inicie alert_engine no lifespan: asyncio.create_task(alert_engine.start())
+7. Testes: log de chamada MCP criado. 3 erros consecutivos disparam alerta.
+ 
+Prompt 3 — Agent Factory
+  Prompt 3 — Agent Factory
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer acao.
+TAREFA: Agent Factory com meta-agente criador.
+1. Crie agents/agent_builder_agent.py:
+   Instructions: template do CODE_STANDARDS.md + regras de docstring
+   Tool generate_agent_code(name, description, tools_list, instructions) -> str
+   Tool save_agent_to_project(code, filename) -> str
+2. Crie api/routers/agent_factory.py:
+   POST /factory/agents/build (SSE)
+     Eventos extras alem do streaming:
+     data: {"type":"code_update","code":"...python..."}
+     data: {"type":"code_complete","filename":"agents/...py"}
+   POST /factory/agents/{id}/publish
+     1. Le agents/{id}.py
+     2. Adiciona ao agent_factory.py (import + entry em AGENTS)
+     3. Reinicia agente no registry sem reiniciar servidor
+   GET /factory/agents/{id}/test (SSE): executa com mensagem de teste
+3. Crie workspace/modules/agent_factory.html (4 quadrantes):
+   Esquerda: chat (EventSource)
+   Direita cima: code preview com Prism.js:
+     cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js
+   Direita baixo: playground (EventSource)
+   Rodape: chamadas, latencia, erros
+4. Testes: AgentBuilderAgent gera Python valido. Publicar -> disponivel.
+ 
+Prompt 4 — Skills Factory
+  Prompt 4 — Skills Factory
+Leia vault/_config/CODE_STANDARDS.md antes de qualquer acao.
+TAREFA: Skills Factory.
+1. Crie api/services/skills_service.py:
+   list_skills: le vault/_config/skills/*.md e tools/*.py
+   create_skill: skill -> vault/_config/skills/{name}.md | tool -> tools/{name}_tool.py
+   associate_skill: injeta skill nas instructions ou tool em tools=[] do agente
+   get_library: lista tools Agno disponiveis
+2. Crie api/routers/skills_factory.py com todos os endpoints.
+3. Crie workspace/modules/skills_factory.html:
+   Sidebar: lista + aba Biblioteca
+   Editor: formulario + preview ao vivo sem request:
+     textarea.oninput = () => {
+       preview.textContent = tipo==="skill" ? frontmatter+v : classTemplate+v
+       Prism.highlightElement(preview)
+     }
+   Associar: checkboxes coloridos por agente
+   Playground: chat + execution log
+4. Testes: skill cria .md. Associar atualiza instructions do agente.
+ 
+Prompt 5 — Validacao Fase 4
+  Prompt 5 — Validacao Fase 4
+Todos os prompts da Fase 4 concluidos.
+1. Registre routers: knowledge, integrations, factory/agents, factory/skills
+2. alert_engine no lifespan: asyncio.create_task(alert_engine.start())
+3. Checklist:
+   [ ] Busca semantica retorna resultados reais do vault
+   [ ] Editor: editar nota -> arquivo salvo no disco
+   [ ] Grafo com conexoes reais entre notas
+   [ ] Timeline distingue agentes vs usuario
+   [ ] Logs MCP em tempo real no Integrations
+   [ ] 3 erros -> alerta disparado -> notificacao criada
+   [ ] Agent Factory: codigo gerado + playground funciona
+   [ ] Agente publicado disponivel no Chat e Kanban
+   [ ] Skill associada -> agente usa a skill
+4. uv run pytest tests/ -v
+5. git commit -m "Fase 4 completa: Conhecimento, Integracoes, Factories"
+ 
+Agent Workspace  Fase 4 — Conhecimento + Integracoes + Factories — 2026

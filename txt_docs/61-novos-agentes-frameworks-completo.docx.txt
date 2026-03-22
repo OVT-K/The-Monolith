@@ -1,0 +1,923 @@
+Agent Workspace Platform
+61 Novos Agentes + Frameworks e Workflows
+Catalogo Completo, Skills, Tools e 8 Workflows de Utilizacao
+
+Marco 2026  |  61 novos agentes  |  10 dominios  |  10 skills  |  3 tools  |  8 workflows
+Total da plataforma: 118+ agentes distribuidos em 8 modulos especializados
+
+
+Sumario
+
+
+1. Catalogo Completo da Plataforma
+A plataforma evoluiu para 118+ agentes distribuidos em 8 modulos. Esta secao apresenta o catalogo completo: modulos existentes e os 61 novos agentes deste documento.
+
+1.1 Visao geral de todos os modulos
+
+1.2 Os 61 novos agentes -- catalogo detalhado
+
+
+2. Codigo de Agentes (Exemplos Representativos)
+Os 61 agentes seguem exatamente o mesmo factory pattern da plataforma (Groq primario + Gemini fallback). Abaixo, 5 exemplos completos que representam os diferentes dominios. Os demais seguem o mesmo padrao.
+
+2.1 PRReviewer Agent -- Desenvolvimento de Software
+# agents/new_module/p_r_reviewer_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.new_module.vaultreader_tool import VaultReaderTool
+from tools.new_module.vaultwriter_tool import VaultWriterTool
+
+
+def create_p_r_reviewer_agent() -> Agent:
+    """
+    PRReviewer Agent -- Revisao de Pull Requests com criterios de seguranca, performance e padrao de codigo
+    """
+    return Agent(
+        name="PRReviewerAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[VaultReaderTool(), VaultWriterTool()],
+        instructions=_load_skill("code_review") + """
+
+## Tarefa
+Revisao de Pull Requests com criterios de seguranca, performance e padrao de codigo.
+
+## Processo
+1. Ler contexto e inputs fornecidos
+2. Aplicar a metodologia da skill carregada
+3. Processar e analisar os dados disponíveis
+4. Gerar output estruturado e acionável
+5. Salvar resultado no vault quando relevante
+
+## Output
+Resultado estruturado em Markdown com secoes claras
+e recomendacoes priorizadas por impacto.
+        """,
+        markdown=True,
+    )
+
+2.2 ChurnPredictor Agent -- Vendas e Atendimento
+# agents/new_module/churn_predictor_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.new_module.vaultreader_tool import VaultReaderTool
+from tools.new_module.vaultwriter_tool import VaultWriterTool
+
+
+def create_churn_predictor_agent() -> Agent:
+    """
+    ChurnPredictor Agent -- Monitora sinais de churn e calcula score de risco para cada cliente
+    """
+    return Agent(
+        name="ChurnPredictorAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[VaultReaderTool(), VaultWriterTool()],
+        instructions=_load_skill("churn_prediction") + """
+
+## Tarefa
+Monitora sinais de churn e calcula score de risco para cada cliente.
+
+## Processo
+1. Ler contexto e inputs fornecidos
+2. Aplicar a metodologia da skill carregada
+3. Processar e analisar os dados disponíveis
+4. Gerar output estruturado e acionável
+5. Salvar resultado no vault quando relevante
+
+## Output
+Resultado estruturado em Markdown com secoes claras
+e recomendacoes priorizadas por impacto.
+        """,
+        markdown=True,
+    )
+
+2.3 CurriculumBuilder Agent -- Educacao e Aprendizado
+# agents/new_module/curriculum_builder_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.new_module.vaultreader_tool import VaultReaderTool
+from tools.new_module.vaultwriter_tool import VaultWriterTool
+
+
+def create_curriculum_builder_agent() -> Agent:
+    """
+    CurriculumBuilder Agent -- Cria curriculos de aprendizado estruturados com recursos curados e checkpoints
+    """
+    return Agent(
+        name="CurriculumBuilderAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[VaultReaderTool(), VaultWriterTool()],
+        instructions=_load_skill("VaultWriter") + """
+
+## Tarefa
+Cria curriculos de aprendizado estruturados com recursos curados e checkpoints.
+
+## Processo
+1. Ler contexto e inputs fornecidos
+2. Aplicar a metodologia da skill carregada
+3. Processar e analisar os dados disponíveis
+4. Gerar output estruturado e acionável
+5. Salvar resultado no vault quando relevante
+
+## Output
+Resultado estruturado em Markdown com secoes claras
+e recomendacoes priorizadas por impacto.
+        """,
+        markdown=True,
+    )
+
+2.4 IncidentCommander Agent -- DevOps e Infraestrutura
+# agents/new_module/incident_commander_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.new_module.vaultreader_tool import VaultReaderTool
+from tools.new_module.vaultwriter_tool import VaultWriterTool
+
+
+def create_incident_commander_agent() -> Agent:
+    """
+    IncidentCommander Agent -- Gerencia resposta a incidentes: classifica, coordena, conduz RCA e gera post-mortem
+    """
+    return Agent(
+        name="IncidentCommanderAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[VaultReaderTool(), VaultWriterTool()],
+        instructions=_load_skill("incident_response") + """
+
+## Tarefa
+Gerencia resposta a incidentes: classifica, coordena, conduz RCA e gera post-mortem.
+
+## Processo
+1. Ler contexto e inputs fornecidos
+2. Aplicar a metodologia da skill carregada
+3. Processar e analisar os dados disponíveis
+4. Gerar output estruturado e acionável
+5. Salvar resultado no vault quando relevante
+
+## Output
+Resultado estruturado em Markdown com secoes claras
+e recomendacoes priorizadas por impacto.
+        """,
+        markdown=True,
+    )
+
+2.5 LeadQualifier Agent -- Vendas e Atendimento
+# agents/new_module/lead_qualifier_agent.py
+from agno.agent import Agent
+from agno.models.groq import Groq
+from agno.models.google import Gemini
+from tools.new_module.vaultreader_tool import VaultReaderTool
+from tools.new_module.vaultwriter_tool import VaultWriterTool
+
+
+def create_lead_qualifier_agent() -> Agent:
+    """
+    LeadQualifier Agent -- Qualifica leads com MEDDIC, pontua por fit e sugere proxima acao
+    """
+    return Agent(
+        name="LeadQualifierAgent",
+        model=Groq(id="llama-3.3-70b-versatile"),
+        fallback_model=Gemini(id="gemini-2.0-flash"),
+        tools=[VaultReaderTool(), VaultWriterTool()],
+        instructions=_load_skill("lead_qualification") + """
+
+## Tarefa
+Qualifica leads com MEDDIC, pontua por fit e sugere proxima acao.
+
+## Processo
+1. Ler contexto e inputs fornecidos
+2. Aplicar a metodologia da skill carregada
+3. Processar e analisar os dados disponíveis
+4. Gerar output estruturado e acionável
+5. Salvar resultado no vault quando relevante
+
+## Output
+Resultado estruturado em Markdown com secoes claras
+e recomendacoes priorizadas por impacto.
+        """,
+        markdown=True,
+    )
+
+2.6 Registro no agent_factory.py (todos os 61)
+# agent_factory.py -- 61 novos agentes
+
+# Automacao Pessoal
+from agents.automacao_pessoal.habit_tracker_agent import create_habit_tracker_agent
+from agents.automacao_pessoal.journal_analyst_agent import create_journal_analyst_agent
+from agents.automacao_pessoal.goal_decomposer_agent import create_goal_decomposer_agent
+from agents.automacao_pessoal.time_auditor_agent import create_time_auditor_agent
+from agents.automacao_pessoal.focus_guardian_agent import create_focus_guardian_agent
+
+# Desenvolvimento Software
+from agents.desenvolvimento_software.p_r_reviewer_agent import create_p_r_reviewer_agent
+from agents.desenvolvimento_software.bug_hunter_agent import create_bug_hunter_agent
+from agents.desenvolvimento_software.a_p_i_designer_agent import create_a_p_i_designer_agent
+from agents.desenvolvimento_software.migration_planner_agent import create_migration_planner_agent
+from agents.desenvolvimento_software.performance_profiler_agent import create_performance_profiler_agent
+from agents.desenvolvimento_software.security_auditor_agent import create_security_auditor_agent
+from agents.desenvolvimento_software.test_generator_agent import create_test_generator_agent
+from agents.desenvolvimento_software.docstring_writer_agent import create_docstring_writer_agent
+from agents.desenvolvimento_software.refactoring_advisor_agent import create_refactoring_advisor_agent
+from agents.desenvolvimento_software.dependency_manager_agent import create_dependency_manager_agent
+
+# Conteudo Criativo
+from agents.conteudo_criativo.script_adapter_agent import create_script_adapter_agent
+from agents.conteudo_criativo.thumbnail_briefing_agent import create_thumbnail_briefing_agent
+from agents.conteudo_criativo.s_e_o_strategist_agent import create_s_e_o_strategist_agent
+from agents.conteudo_criativo.email_sequencer_agent import create_email_sequencer_agent
+from agents.conteudo_criativo.podcast_notes_agent import create_podcast_notes_agent
+from agents.conteudo_criativo.content_calendar_agent import create_content_calendar_agent
+from agents.conteudo_criativo.copy_variant_tester_agent import create_copy_variant_tester_agent
+from agents.conteudo_criativo.brand_voice_guardian_agent import create_brand_voice_guardian_agent
+
+# Gestao Projetos
+from agents.gestao_projetos.sprint_planner_agent import create_sprint_planner_agent
+from agents.gestao_projetos.risk_mapper_agent import create_risk_mapper_agent
+from agents.gestao_projetos.stakeholder_comms_agent import create_stakeholder_comms_agent
+from agents.gestao_projetos.retrospective_facil_agent import create_retrospective_facil_agent
+from agents.gestao_projetos.a_d_r_writer_agent import create_a_d_r_writer_agent
+from agents.gestao_projetos.o_k_r_coach_agent import create_o_k_r_coach_agent
+from agents.gestao_projetos.budget_tracker_agent import create_budget_tracker_agent
+
+# Dados Analytics
+from agents.dados_analytics.data_cleaner_agent import create_data_cleaner_agent
+from agents.dados_analytics.s_q_l_optimizer_agent import create_s_q_l_optimizer_agent
+from agents.dados_analytics.dashboard_designer_agent import create_dashboard_designer_agent
+from agents.dados_analytics.a_b_test_analyzer_agent import create_a_b_test_analyzer_agent
+from agents.dados_analytics.data_pipeline_arch_agent import create_data_pipeline_arch_agent
+from agents.dados_analytics.metric_definition_agent import create_metric_definition_agent
+
+# Juridico Compliance
+from agents.juridico_compliance.contract_reviewer_agent import create_contract_reviewer_agent
+from agents.juridico_compliance.privacy_auditor_agent import create_privacy_auditor_agent
+from agents.juridico_compliance.terms_generator_agent import create_terms_generator_agent
+from agents.juridico_compliance.i_p_protector_agent import create_i_p_protector_agent
+
+# Atendimento Vendas
+from agents.atendimento_vendas.lead_qualifier_agent import create_lead_qualifier_agent
+from agents.atendimento_vendas.proposal_writer_agent import create_proposal_writer_agent
+from agents.atendimento_vendas.objection_handler_agent import create_objection_handler_agent
+from agents.atendimento_vendas.churn_predictor_agent import create_churn_predictor_agent
+from agents.atendimento_vendas.customer_success_agent import create_customer_success_agent
+from agents.atendimento_vendas.competitor_watcher_agent import create_competitor_watcher_agent
+
+# Saude Bem Estar
+from agents.saude_bem_estar.nutrition_planner_agent import create_nutrition_planner_agent
+from agents.saude_bem_estar.workout_designer_agent import create_workout_designer_agent
+from agents.saude_bem_estar.sleep_analyst_agent import create_sleep_analyst_agent
+from agents.saude_bem_estar.stress_monitor_agent import create_stress_monitor_agent
+from agents.saude_bem_estar.medication_manager_agent import create_medication_manager_agent
+
+# Educacao Aprendizado
+from agents.educacao_aprendizado.curriculum_builder_agent import create_curriculum_builder_agent
+from agents.educacao_aprendizado.flashcard_generator_agent import create_flashcard_generator_agent
+from agents.educacao_aprendizado.concept_explainer_agent import create_concept_explainer_agent
+from agents.educacao_aprendizado.learning_assessor_agent import create_learning_assessor_agent
+from agents.educacao_aprendizado.mentor_simulator_agent import create_mentor_simulator_agent
+
+# Infraestrutura Devops
+from agents.infraestrutura_devops.infra_designer_agent import create_infra_designer_agent
+from agents.infraestrutura_devops.incident_commander_agent import create_incident_commander_agent
+from agents.infraestrutura_devops.monitoring_advisor_agent import create_monitoring_advisor_agent
+from agents.infraestrutura_devops.cost_optimizer_agent import create_cost_optimizer_agent
+from agents.infraestrutura_devops.security_hardener_agent import create_security_hardener_agent
+
+AGENTS_NEW = {
+    "habit_tracker": create_habit_tracker_agent,
+    "journal_analyst": create_journal_analyst_agent,
+    "goal_decomposer": create_goal_decomposer_agent,
+    "time_auditor": create_time_auditor_agent,
+    "focus_guardian": create_focus_guardian_agent,
+    "p_r_reviewer": create_p_r_reviewer_agent,
+    "bug_hunter": create_bug_hunter_agent,
+    "a_p_i_designer": create_a_p_i_designer_agent,
+    "migration_planner": create_migration_planner_agent,
+    "performance_profiler": create_performance_profiler_agent,
+    "security_auditor": create_security_auditor_agent,
+    "test_generator": create_test_generator_agent,
+    "docstring_writer": create_docstring_writer_agent,
+    "refactoring_advisor": create_refactoring_advisor_agent,
+    "dependency_manager": create_dependency_manager_agent,
+    "script_adapter": create_script_adapter_agent,
+    "thumbnail_briefing": create_thumbnail_briefing_agent,
+    "s_e_o_strategist": create_s_e_o_strategist_agent,
+    "email_sequencer": create_email_sequencer_agent,
+    "podcast_notes": create_podcast_notes_agent,
+    "content_calendar": create_content_calendar_agent,
+    "copy_variant_tester": create_copy_variant_tester_agent,
+    "brand_voice_guardian": create_brand_voice_guardian_agent,
+    "sprint_planner": create_sprint_planner_agent,
+    "risk_mapper": create_risk_mapper_agent,
+    "stakeholder_comms": create_stakeholder_comms_agent,
+    "retrospective_facil": create_retrospective_facil_agent,
+    "a_d_r_writer": create_a_d_r_writer_agent,
+    "o_k_r_coach": create_o_k_r_coach_agent,
+    "budget_tracker": create_budget_tracker_agent,
+    "data_cleaner": create_data_cleaner_agent,
+    "s_q_l_optimizer": create_s_q_l_optimizer_agent,
+    "dashboard_designer": create_dashboard_designer_agent,
+    "a_b_test_analyzer": create_a_b_test_analyzer_agent,
+    "data_pipeline_arch": create_data_pipeline_arch_agent,
+    "metric_definition": create_metric_definition_agent,
+    "contract_reviewer": create_contract_reviewer_agent,
+    "privacy_auditor": create_privacy_auditor_agent,
+    "terms_generator": create_terms_generator_agent,
+    "i_p_protector": create_i_p_protector_agent,
+    "lead_qualifier": create_lead_qualifier_agent,
+    "proposal_writer": create_proposal_writer_agent,
+    "objection_handler": create_objection_handler_agent,
+    "churn_predictor": create_churn_predictor_agent,
+    "customer_success": create_customer_success_agent,
+    "competitor_watcher": create_competitor_watcher_agent,
+    "nutrition_planner": create_nutrition_planner_agent,
+    "workout_designer": create_workout_designer_agent,
+    "sleep_analyst": create_sleep_analyst_agent,
+    "stress_monitor": create_stress_monitor_agent,
+    "medication_manager": create_medication_manager_agent,
+    "curriculum_builder": create_curriculum_builder_agent,
+    "flashcard_generator": create_flashcard_generator_agent,
+    "concept_explainer": create_concept_explainer_agent,
+    "learning_assessor": create_learning_assessor_agent,
+    "mentor_simulator": create_mentor_simulator_agent,
+    "infra_designer": create_infra_designer_agent,
+    "incident_commander": create_incident_commander_agent,
+    "monitoring_advisor": create_monitoring_advisor_agent,
+    "cost_optimizer": create_cost_optimizer_agent,
+    "security_hardener": create_security_hardener_agent,
+}
+
+AGENTS = {**AGENTS, **AGENTS_NEW}
+
+
+3. Tools Compartilhadas
+Tools genericas reutilizaveis por todos os 61 novos agentes. Complementam as tools especificas de cada modulo ja existente.
+
+3.1 GenericVaultTool (base para todos os novos agentes)
+# tools/shared/generic_vault_tool.py
+# Tool generica reutilizavel por todos os novos agentes
+import os
+from pathlib import Path
+from agno.tools import Toolkit
+
+
+class GenericVaultTool(Toolkit):
+    """Tool generica de vault para os novos agentes."""
+
+    def __init__(self, module_prefix: str = 'shared'):
+        super().__init__(name=f'vault_{module_prefix}')
+        self.vault = Path(os.getenv('VAULT_PATH', './vault'))
+        self.prefix = module_prefix
+        self.register(self.read)
+        self.register(self.write)
+        self.register(self.append)
+        self.register(self.list_folder)
+
+    def read(self, path: str) -> str:
+        """Le arquivo do vault. Path relativo ao vault raiz."""
+        f = self.vault / path
+        return f.read_text(encoding='utf-8') if f.exists() else f'ERRO: {path} nao encontrado'
+
+    def write(self, path: str, content: str, overwrite: bool = False) -> str:
+        """Escreve arquivo no vault."""
+        full = self.vault / path
+        if full.exists() and not overwrite:
+            return f'Ja existe: {path}. Use overwrite=True.'
+        full.parent.mkdir(parents=True, exist_ok=True)
+        full.write_text(content, encoding='utf-8')
+        return f'Salvo em vault/{path}'
+
+    def append(self, path: str, content: str) -> str:
+        """Adiciona conteudo ao final de um arquivo."""
+        full = self.vault / path
+        if not full.exists():
+            return self.write(path, content)
+        existing = full.read_text(encoding='utf-8')
+        full.write_text(existing + '\n\n' + content, encoding='utf-8')
+        return f'Adicionado em vault/{path}'
+
+    def list_folder(self, folder: str) -> str:
+        """Lista arquivos em uma pasta do vault."""
+        d = self.vault / folder
+        if not d.exists():
+            return f'Pasta nao existe: {folder}'
+        files = sorted(d.glob('*.md'), reverse=True)
+        return '\n'.join(f.name for f in files) if files else 'Pasta vazia'
+
+3.2 SQLiteSearchTool (acesso ao banco da plataforma)
+# tools/shared/sqlite_search_tool.py
+import os
+import sqlite3
+from agno.tools import Toolkit
+
+
+class SQLiteSearchTool(Toolkit):
+    """Executa queries no banco SQLite da plataforma."""
+
+    def __init__(self):
+        super().__init__(name='sqlite_search')
+        self.db_path = os.getenv('DB_FILE', './workspace.db')
+        self.register(self.query)
+        self.register(self.get_table_schema)
+
+    def query(self, sql: str, params: list = None) -> str:
+        """
+        Executa uma query SELECT no banco de dados.
+        Args:
+            sql: query SQL (apenas SELECT permitido)
+            params: parametros da query (previne SQL injection)
+        Returns:
+            Resultado em formato texto tabulado.
+        """
+        if not sql.strip().upper().startswith('SELECT'):
+            return 'ERRO: apenas queries SELECT sao permitidas'
+        try:
+            conn = sqlite3.connect(self.db_path)
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            cursor.execute(sql, params or [])
+            rows = cursor.fetchall()
+            conn.close()
+            if not rows:
+                return 'Nenhum resultado'
+            headers = rows[0].keys()
+            lines = ['  |  '.join(headers)]
+            lines.append('-' * 60)
+            for row in rows[:50]:  # max 50 linhas
+                lines.append('  |  '.join(str(row[h]) for h in headers))
+            if len(rows) > 50:
+                lines.append(f'... ({len(rows)-50} linhas omitidas)')
+            return '\n'.join(lines)
+        except Exception as e:
+            return f'ERRO SQL: {str(e)}'
+
+    def get_table_schema(self, table: str) -> str:
+        """Retorna o schema de uma tabela."""
+        return self.query(f"SELECT name, type FROM pragma_table_info('{table}')")
+
+3.3 WebSearchTool (wrapper DuckDuckGo com logging)
+# tools/shared/web_search_tool.py
+# Wrapper DuckDuckGo para agentes que precisam de busca web
+from agno.tools.duckduckgo import DuckDuckGoTools
+from agno.tools import Toolkit
+
+
+class WebSearchTool(DuckDuckGoTools):
+    """Wrapper DuckDuckGo com limite de seguranca e logging."""
+
+    def __init__(self, max_results: int = 5):
+        super().__init__()
+        self.max_results = max_results
+
+    def search(self, query: str) -> str:
+        """
+        Busca no DuckDuckGo com limite de resultados.
+        Args:
+            query: termos de busca
+        Returns:
+            Top N resultados relevantes.
+        """
+        results = super().duckduckgo_search(query, max_results=self.max_results)
+        return results if results else 'Nenhum resultado encontrado'
+
+
+4. Skills por Dominio
+10 skills novas cobrindo todos os dominios dos novos agentes. Salvar em vault/_config/skills/ como os demais.
+
+4.1 personal_productivity.md
+# vault/_config/skills/personal_productivity.md
+---
+skill: personal_productivity
+versao: 1.0
+---
+
+# Produtividade Pessoal -- Framework de Analise e Acao
+
+## Principios
+1. O que nao e medido nao e gerenciado
+2. Habitos sao mais poderosos que motivacao
+3. Sistemas vencem objetivos (James Clear)
+4. Energia gerenciada e mais importante que tempo gerenciado
+
+## Frameworks de referencia
+GTD (Getting Things Done): capturar -> processar -> organizar -> revisar -> fazer
+OKRs: objetivo inspirador + key results mensuráveis
+Atomic Habits: cue -> craving -> response -> reward
+Deep Work: blocos de foco sem interrupcoes (90min minimo)
+
+## Metricas de produtividade
+Deep work score: horas de foco profundo / total de horas trabalhadas
+Completion rate: tarefas concluidas / tarefas planejadas
+Habit streak: dias consecutivos de adesao
+Energy level: escala 1-10 ao longo do dia
+
+## Formato de output
+Sempre incluir: diagnostico, padrao identificado, acao especifica
+Evitar: conselhos genericos, sugestoes sem prazo, mais de 3 acoes por ciclo
+
+4.2 software_engineering.md
+# vault/_config/skills/software_engineering.md
+---
+skill: software_engineering
+versao: 1.0
+---
+
+# Engenharia de Software -- Principios e Praticas
+
+## Principios SOLID aplicados ao projeto
+S: Single Responsibility -- cada modulo faz uma coisa bem
+O: Open/Closed -- extensivel sem modificar codigo existente
+L: Liskov Substitution -- substituibilidade de implementacoes
+I: Interface Segregation -- interfaces especificas vs genericas
+D: Dependency Inversion -- depender de abstracoes
+
+## Code review checklist
+Seguranca: sem credenciais hardcoded, inputs validados, SQL parametrizado
+Performance: sem N+1 queries, sem loops desnecessarios, caching aplicado
+Legibilidade: nomes descritivos, funcoes pequenas, comentarios so quando necessario
+Testabilidade: funcoes puras quando possivel, dependencias injetaveis
+Consistencia: segue CODE_STANDARDS.md do projeto
+
+## Convencoes do projeto (ler vault/_config/CODE_STANDARDS.md)
+Python: type hints obrigatorios, docstrings em todas as funcoes publicas
+FastAPI: routers separados por dominio, dependencies para auth
+Agno: factory pattern, Groq primario + Gemini fallback sempre
+Banco: Alembic para migrations, nunca DDL manual
+
+## Priorizacao de refatoracao
+CRITICO: problemas de seguranca ou que causam bugs em producao
+ALTO: code smells que afetam legibilidade de todo o time
+MEDIO: otimizacoes de performance com impacto mensuravel
+BAIXO: preferencias estilisticas sem impacto funcional
+
+4.3 content_creation.md
+# vault/_config/skills/content_creation.md
+---
+skill: content_creation
+versao: 1.0
+---
+
+# Criacao de Conteudo -- Framework e Boas Praticas
+
+## Pilares de conteudo (definidos pelo CMO)
+Educacional: ensinar algo especifico e acionavel
+Inspiracional: mostrar o possivel e o que ja foi feito
+Entretenimento: engajar e reter audiencia
+Conversional: mover para proxima etapa da jornada
+
+## Formula de conteudo de alta performance
+Hook forte nos primeiros 3s/caracteres
+Promessa clara do que o leitor vai ganhar
+Entrega do valor prometido (nunca clickbait)
+CTA especifico e logico para o contexto
+
+## Escrita para diferentes plataformas
+TikTok/Reels: hook visual imediato, max 60s, 1 ideia
+LinkedIn: profissional, historia pessoal + insight, 300-1500 chars
+X/Twitter: direto, opinionado, max 280 chars, thread se complexo
+Newsletter: profundo, pessoal, sem rush, 500-2000 palavras
+YouTube: SEO titulo, 3 primeiros minutos determinam retencao
+
+## Revisao de qualidade
+E especifico? (evitar generalidades)
+Tem exemplo concreto?
+A promessa e cumprida?
+O CTA e claro e logico?
+
+4.4 project_management.md
+# vault/_config/skills/project_management.md
+---
+skill: project_management
+versao: 1.0
+---
+
+# Gestao de Projetos -- Metodologia e Frameworks
+
+## Metodologia adotada: Shape Up adaptado
+Ciclos de 6 semanas com apetite definido (nao estimativa)
+Bets, nao backlogs infinitos
+Times autonomos, sem microgerenciamento
+Hill charts para mostrar progresso real
+
+## Definicao de Done (DoD)
+Codigo revisado e aprovado pelo CTO
+Testes passando (unit + integration)
+Documentacao atualizada
+Deploy em staging sem regressoes
+CPO aprovou a experiencia do usuario
+
+## Gestao de riscos -- ROAM
+Resolved: risco eliminado
+Owned: alguem e responsavel por resolver
+Accepted: risco conhecido e aceito
+Mitigated: plano de mitigacao em vigor
+
+## Comunicacao de status
+Verde: no prazo, sem blockers
+Amarelo: em risco, atencao necessaria
+Vermelho: atrasado ou blocker critico, escalar
+
+4.5 data_analytics.md
+# vault/_config/skills/data_analytics.md
+---
+skill: data_analytics
+versao: 1.0
+---
+
+# Analytics e Dados -- Metodologia
+
+## Hierarquia de dados
+Dados -> Informacao -> Insight -> Decisao -> Acao -> Resultado
+Cada etapa adiciona contexto e significado
+
+## Tipos de analise
+Descritiva: o que aconteceu? (metricas, dashboards)
+Diagnostica: por que aconteceu? (drill down, correlacoes)
+Preditiva: o que vai acontecer? (modelos, tendencias)
+Prescritiva: o que fazer? (otimizacao, simulacao)
+
+## Qualidade de dados -- 6 dimensoes
+Completude: sem campos nulos criticos
+Consistencia: mesma entidade com mesmo valor em fontes diferentes
+Precisao: valores corretos (nao apenas validos)
+Atualidade: dados recentes o suficiente para a decisao
+Unicidade: sem duplicatas
+Validade: dentro dos dominios esperados
+
+## Boas praticas de SQL no projeto
+CTEs em vez de subqueries para legibilidade
+Indices em colunas de WHERE e JOIN frequentes
+EXPLAIN ANALYZE antes de otimizar
+Evitar SELECT * em producao
+
+4.6 legal_analysis.md
+# vault/_config/skills/legal_analysis.md
+---
+skill: legal_analysis
+versao: 1.0
+contexto: APENAS para triagem inicial. Nao substitui advogado.
+---
+
+# Analise Juridica -- Triagem e Identificacao de Riscos
+
+## AVISO OBRIGATORIO
+Esta analise e para identificacao inicial de riscos.
+NAO constitui assessoria juridica.
+Para decisoes com impacto legal, consultar advogado qualificado (OAB).
+
+## Areas de cobertura
+Contratos: termos, clausulas de risco, obrigacoes, penalidades
+LGPD/GDPR: dados pessoais, base legal, direitos dos titulares
+Propriedade Intelectual: direitos autorais, marcas, patentes
+Trabalhista: CLT, MEI, PJ, CNPJ -- identificar exposicoes
+
+## Clausulas de alto risco em contratos
+Penalidades desproporcionais (multa > 20% do contrato)
+Exclusividade sem limitacao de escopo ou prazo
+Foro em cidade distante do seu domicilio
+Cessao de IP sem remuneracao ou limitacao
+Renovacao automatica sem aviso previo
+Clausula de nao-concorrencia muito ampla
+
+## Formato de output
+Sempre: nivel de risco por clausula (BAIXO/MEDIO/ALTO/CRITICO)
+Sempre: justificativa tecnica
+Sempre: sugestao de negociacao
+Sempre: aviso para consultar advogado em riscos ALTO/CRITICO
+
+4.7 sales_strategy.md
+# vault/_config/skills/sales_strategy.md
+---
+skill: sales_strategy
+versao: 1.0
+---
+
+# Estrategia de Vendas -- Frameworks e Metodologia
+
+## Qualificacao de leads -- MEDDIC
+Metrics: qual o impacto financeiro mensuravel para o cliente?
+Economic Buyer: quem tem autoridade para aprovar o investimento?
+Decision Criteria: como avaliam as opcoes?
+Decision Process: quais etapas ate a decisao?
+Identify Pain: qual o problema que custa mais nao resolver?
+Champion: quem nos defende internamente?
+
+## Framework de objecoes
+Escutar sem interromper
+Validar a preocupacao (nao defender imediatamente)
+Clarificar: e uma objecao real ou duvida?
+Responder com evidencia (caso, dado, demonstracao)
+Confirmar resolucao: isso responde sua preocupacao?
+
+## Sinais de churn (Customer Success)
+Baixo uso do produto (abaixo de 40% das funcionalidades core)
+Reducao de usuarios ativos nos ultimos 30 dias
+Atraso no pagamento
+Numero de tickets de suporte acima da media
+Ausencia em QBRs (Quarterly Business Reviews)
+Patrocinador interno saiu da empresa
+
+4.8 health_wellness.md
+# vault/_config/skills/health_wellness.md
+---
+skill: health_wellness
+versao: 1.0
+contexto: fins informativos. Consulte profissional de saude.
+---
+
+# Saude e Bem-Estar -- Framework de Analise
+
+## AVISO OBRIGATORIO
+Informacoes para fins educativos.
+Nao constitui prescricao medica ou nutricional.
+Sempre consulte medico, nutricionista ou personal trainer habilitado.
+
+## Pilares de saude (baseado em evidencia)
+Sono: 7-9h, horario consistente, ambiente escuro e frio
+Movimento: 150min/semana aerobico moderado + 2x forca
+Nutricao: variada, minimamente processada, proteina adequada
+Estresse: tecnicas de regulacao nervosa, limites saudaveis
+Social: conexoes significativas, pertencimento
+
+## Macro nutrientes (referencia geral)
+Proteina: 1.6-2.2g por kg de peso corporal
+Carboidratos: energia para o nivel de atividade
+Gordura: 20-35% das calorias totais
+Hidratacao: 35ml por kg de peso corporal
+
+## Sinais de alerta (encaminhar ao medico)
+Qualquer sintoma fisico novo ou persistente
+Perda de peso nao intencional > 5% em 30 dias
+Sinais de saude mental: isolamento, pensamentos negativos recorrentes
+
+4.9 education_learning.md
+# vault/_config/skills/education_learning.md
+---
+skill: education_learning
+versao: 1.0
+---
+
+# Educacao e Aprendizado -- Ciencia da Aprendizagem
+
+## Tecnicas baseadas em evidencia
+Retrieval Practice: testar a si mesmo e mais efetivo que reler
+Spaced Repetition: revisar em intervalos crescentes (Ebbinghaus)
+Interleaving: misturar topicos diferentes aumenta retencao
+Elaborative Interrogation: perguntar 'por que?' para cada conceito
+Dual Coding: combinar texto com imagens/diagramas
+
+## Nivels de profundidade (Bloom revisado)
+1. Lembrar: reconhecer e recordar informacao
+2. Entender: explicar com suas proprias palavras
+3. Aplicar: usar em situacao nova
+4. Analisar: decompor e identificar padroes
+5. Avaliar: julgar com criterios
+6. Criar: sintetizar algo novo
+
+## Estrutura de curriculo eficaz
+Objetivo claro e mensuravel
+Pre-requisitos identificados
+Progressao logica: simples para complexo
+Checkpoints de avaliacao a cada 20% do conteudo
+Projeto final que integra todo o aprendizado
+
+## Flashcards de qualidade (Anki)
+Uma informacao por card
+Frente: pergunta ou contexto incompleto
+Verso: resposta minima suficiente
+Incluir exemplo concreto sempre que possivel
+
+4.10 devops_infra.md
+# vault/_config/skills/devops_infra.md
+---
+skill: devops_infra
+versao: 1.0
+---
+
+# DevOps e Infraestrutura -- Framework e Boas Praticas
+
+## Principios de Engenharia de Confiabilidade (SRE)
+Tudo falha eventualmente -- projetar para falha
+Automacao elimina erro humano em tarefas repetitivas
+Observabilidade e requisito, nao opcional
+Postmortems sem culpa: sistema, nao pessoa
+Error budgets: SLO permite inovacao controlada
+
+## SLOs por tipo de servico
+API critica: 99.9% uptime, p99 < 500ms
+Background jobs: 99.5% conclusao em < 10min
+Relatorios: 99% disponibilidade diaria
+Alertas: 100% entrega em < 2min
+
+## Checklist de deploy seguro
+Testes passando (unit + integration + smoke)
+Feature flags habilitados para rollback rapido
+Metricas baseline capturadas antes do deploy
+Runbook de rollback documentado e testado
+Janela de mudanca comunicada para stakeholders
+
+## Observabilidade -- 3 pilares
+Metricas: RED (Rate, Errors, Duration) por servico
+Logs: estruturados (JSON), nivel correto, trace_id incluido
+Traces: distribuidos para requests que cruzam servicos
+
+
+5. Frameworks e Workflows de Utilizacao
+8 workflows prontos para orquestrar os agentes da plataforma em processos completos. Cada workflow pode ser configurado como um Workflow no modulo de Workflows da plataforma e ativado via APScheduler ou manualmente.
+
+Os workflows integram agentes dos MODULOS EXISTENTES (TikTok, News, Trading, Council) com os 61 novos. A plataforma e projetada para composicao -- qualquer combinacao e possivel.
+
+5.1 Produto -- Discovery to Delivery
+8 etapas | Combina GoalDecomposer, OKRCoach, RiskMapper, SprintPlanner e outros
+
+5.2 Conteudo -- Ideacao a Publicacao
+9 etapas | Combina TrendScout + CompetitorSpy, IdeaValidator, SEOStrategist, ScriptWriter e outros
+
+5.3 Vendas -- Lead to Close
+6 etapas | Combina CompetitorWatcher, LeadQualifier, ProposalWriter, ObjectionHandler e outros
+
+5.4 Incidente -- Detection to Resolution
+8 etapas | Combina RiskGuardian, IncidentCommander, BugHunter, MonitoringAdvisor e outros
+
+5.5 Tech Research -- Discovery to Adoption
+10 etapas | Combina GitHubScout, TechRadar, DocReader, StackAnalyzer e outros
+
+5.6 Dados -- Raw to Insight
+6 etapas | Combina DataCleaner, DataPipelineArch, SQLOptimizer, MetricDefinition e outros
+
+5.7 Aprendizado -- Goal to Mastery
+7 etapas | Combina GoalDecomposer, LearningAssessor, CurriculumBuilder, ConceptExplainer e outros
+
+5.8 Produto Digital -- Ideia a Launch
+13 etapas | Combina MarketResearcher, CompetitorWatcher, OKRCoach, ADRWriter e outros
+
+6. Matriz de Decisao -- Qual Agente Para Cada Situacao
+Guia rapido para escolher o agente certo para cada tipo de tarefa.
+
+
+
+7. Como Adicionar os 61 Novos Agentes
+Os 61 agentes seguem a mesma convencao dos modulos existentes. A adicao e incremental e nao quebra nada existente.
+
+7.1 Criar estrutura de pastas
+# Criar pastas para cada dominio
+for domain in automacao_pessoal desenvolvimento_software conteudo_criativo gestao_projetos dados_analytics juridico_compliance atendimento_vendas saude_bem_estar educacao_aprendizado infraestrutura_devops; do
+  mkdir -p agents/$domain tools/$domain
+  touch agents/$domain/__init__.py tools/$domain/__init__.py
+done
+
+# Criar pastas no vault
+mkdir -p vault/{pessoal,dev,conteudo,projetos,dados,juridico,vendas,saude,educacao,infra}
+
+7.2 Criar skills
+# As 10 skills novas vao em vault/_config/skills/
+# Conteudo completo na secao 4 deste documento:
+personal_productivity.md
+software_engineering.md
+content_creation.md
+project_management.md
+data_analytics.md
+legal_analysis.md
+sales_strategy.md
+health_wellness.md
+education_learning.md
+devops_infra.md
+
+7.3 Registrar no agent_factory.py
+Ver secao 2.6 para o bloco completo de imports e o dict AGENTS_NEW com todos os 61 agentes.
+
+7.4 Usar via Chat (exemplos)
+# Revisao de codigo:
+"PRReviewer: revise este PR antes do merge" + [codigo]
+
+# Qualificacao de lead:
+"LeadQualifier: analise este lead" + [dados do lead]
+
+# Plano de aprendizado:
+"CurriculumBuilder: quero aprender FastAPI em 4 semanas"
+
+# Incident response:
+"IncidentCommander: temos um erro 500 em producao desde as 14h"
+
+# Contrato:
+"ContractReviewer: analise este contrato e identifique clausulas de risco" + [contrato]
+
+# Plano alimentar:
+"NutritionPlanner: crie um plano para ganho de massa muscular, sem lactose"
+
+# Dados:
+"DataCleaner: esse CSV tem inconsistencias, limpe e documente" + [csv]
+
+# Segurança:
+"SecurityAuditor: audite este endpoint FastAPI para vulnerabilidades OWASP"
+
+
+
+Agent Workspace Platform  --  61 Novos Agentes + Frameworks  --  Marco 2026
+118+ agentes  |  8 modulos  |  10 dominios  |  8 workflows  |  plataforma completa
